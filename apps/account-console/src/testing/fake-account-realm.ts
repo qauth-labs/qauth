@@ -74,7 +74,8 @@
  *   It says what deleting an account removes and deletes it as QAuth does
  *   (#692), the deletion with a fresh sign-in asked: a request that does not
  *   confirm is a `validation_error`, and a realm a test has keep deletion for
- *   an admin refuses it (`disabled_by_realm`). A deletion ends the account's
+ *   an admin refuses it (`disabled_by_realm`), as an account with an active
+ *   agent is refused (`active_agents`, #1715). A deletion ends the account's
  *   sessions, its access and refresh tokens and its consents, and mails its
  *   address, if any, the "account deleted" notice; its tokens are then no
  *   tokens of anyone's.
@@ -837,6 +838,14 @@ export interface FakeAccountRealmOptions {
   readonly browser?: { readonly passkeyOrigin: string };
 }
 
+/** How many agents a person owns. */
+export interface OwnedAgents {
+  readonly inactive: number;
+  readonly active: number;
+}
+
+const NO_AGENTS: OwnedAgents = { inactive: 0, active: 0 };
+
 export interface FakeAccountRealm {
   /** Every request the console sent, in order. */
   readonly requests: RecordedRequest[];
@@ -972,6 +981,8 @@ export interface FakeAccountRealm {
     subject: string,
     owned: { readonly clients: number; readonly apiKeys: number }
   ): void;
+  /** Give `subject` this many agents, inactive and active, from now on (#1715). */
+  setAgentsOwned(subject: string, owned: OwnedAgents): void;
   /** Whether `subject` deleted their account. */
   accountDeleted(subject: string): boolean;
 }
@@ -1208,6 +1219,8 @@ export async function createFakeAccountRealm(
     string,
     { readonly clients: number; readonly apiKeys: number }
   >();
+  /** How many agents each person owns, once a test said so. */
+  const agentsOwned = new Map<string, OwnedAgents>();
   const deletedAccounts = new Set<string>();
   /** `subject`'s passkeys, the newest first. */
   const consents = new Map<string, readonly FakeConsent[]>();
@@ -2327,10 +2340,11 @@ document.getElementById('create').addEventListener('click', async () => {
   function previewDeletion(held: IssuedToken): Response {
     const { subject } = held;
     const methods = methodsAnswered(subject);
+    const { inactive, active } = agentsOwned.get(subject) ?? NO_AGENTS;
     return json(
       200,
       {
-        allowed: !selfDeletionBlocked,
+        allowed: !selfDeletionBlocked && active === 0,
         sessions: sessions.filter(
           (session) => session.subject === subject && !session.ended
         ).length,
@@ -2342,6 +2356,8 @@ document.getElementById('create').addEventListener('click', async () => {
           (methods.recoveryCodes.remaining > 0 ? 1 : 0) +
           methods.linkedAccounts.count,
         ...(developerOwned.get(subject) ?? { clients: 0, apiKeys: 0 }),
+        agents: inactive + active,
+        activeAgents: active,
       },
       { 'cache-control': 'no-store' }
     );
@@ -2349,7 +2365,8 @@ document.getElementById('create').addEventListener('click', async () => {
 
   /**
    * `POST /deletion`, as QAuth answers it: a recent sign-in, the
-   * confirmation, the realm's rule, then the account and everything of it.
+   * confirmation, the realm's rule, whether an agent is active, then the
+   * account and everything of it.
    */
   function deleteAccount(held: IssuedToken, text: string): Response {
     const challenged = freshChallenge(held);
@@ -2368,6 +2385,8 @@ document.getElementById('create').addEventListener('click', async () => {
     }
     if (selfDeletionBlocked)
       return problem(403, 'disabled_by_realm', 'Forbidden');
+    if ((agentsOwned.get(subject) ?? NO_AGENTS).active > 0)
+      return problem(409, 'active_agents', 'Conflict');
     const { contactAddress } = addressesHeld(subject);
     for (const session of sessions) {
       if (session.subject === subject && !session.ended) endSession(session);
@@ -3059,6 +3078,9 @@ document.getElementById('create').addEventListener('click', async () => {
     },
     setDeveloperOwned(subject, owned) {
       developerOwned.set(subject, { ...owned });
+    },
+    setAgentsOwned(subject, owned) {
+      agentsOwned.set(subject, { ...owned });
     },
     accountDeleted: (subject) => deletedAccounts.has(subject),
   };

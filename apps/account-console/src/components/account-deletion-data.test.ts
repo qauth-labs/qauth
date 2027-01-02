@@ -23,6 +23,8 @@ const PREVIEW = {
   credentials: 4,
   clients: 1,
   apiKeys: 5,
+  agents: 3,
+  activeAgents: 0,
 };
 
 describe('the preview of a deletion', () => {

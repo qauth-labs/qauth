@@ -34,8 +34,8 @@ import { useHydrated } from './sign-in-methods';
  * `/security/delete-account`, which the sign-in and security section links to.
  *
  * - It says first what goes with the account: its sessions, its connected
- *   apps, its ways of signing in and, for a developer, the apps and API keys
- *   it owns; and what stays.
+ *   apps, its ways of signing in, for a developer the apps and API keys it
+ *   owns, and its agents where it has any; and what stays.
  * - Then two steps, both the page's script: the person types a word, in the
  *   page's language, and confirms in an alert dialog, which keeps the focus
  *   inside while it is open, cannot be closed while the deletion is on its
@@ -47,7 +47,8 @@ import { useHydrated } from './sign-in-methods';
  *   browser goes to the signed-out page, which says so.
  * - An account its person cannot delete, because the realm keeps deletion for
  *   an admin or because only an admin deletes this one, shows no form but how
- *   to have it deleted.
+ *   to have it deleted. So does one with an active agent (#1715), which says
+ *   how many there are and that each is deactivated first.
  */
 
 /** What the checks' build shows by `?state=`, with nothing sent; nothing in any other build. */
@@ -65,11 +66,16 @@ const onlyAnAdmin = (answer: ActionResult | undefined): boolean =>
   answer?.kind === 'refused' &&
   (answer.code === 'disabled_by_realm' || answer.code === 'conflict');
 
+/** Whether a refusal says that an agent of the account is active (#1715). */
+const agentsAreActive = (answer: ActionResult | undefined): boolean =>
+  answer?.kind === 'refused' && answer.code === 'active_agents';
+
 /** What goes with the account, by kind, and what stays. */
 function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
   const { t } = useTranslator();
   const headingId = useId();
-  const { sessions, consents, credentials, clients, apiKeys } = deletion;
+  const { sessions, consents, credentials, clients, apiKeys, agents } =
+    deletion;
   return (
     <section
       aria-labelledby={headingId}
@@ -122,6 +128,17 @@ function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
                   label: t('account.deletion.goes.api-keys'),
                   value: t('account.deletion.goes.api-keys.value', {
                     count: apiKeys,
+                  }),
+                },
+              ]
+            : []),
+          ...(agents > 0
+            ? [
+                {
+                  key: 'agents',
+                  label: t('account.deletion.goes.agents'),
+                  value: t('account.deletion.goes.agents.value', {
+                    count: agents,
                   }),
                 },
               ]
@@ -315,7 +332,7 @@ function DeleteForm({
 /**
  * The page: its way back, its heading, and what goes with the account, the
  * typed confirmation and its dialog; or how to have an account deleted that
- * only an admin deletes. `preview` shows a state with nothing sent, for the
+ * only an admin deletes, or that has an active agent. `preview` shows a state with nothing sent, for the
  * checks' build alone.
  */
 export function AccountDeletionPage({
@@ -337,7 +354,10 @@ export function AccountDeletionPage({
   const answerRef = useRef<HTMLDivElement>(null);
   const said = own === undefined ? resumed : own.answer;
   const answer = said ?? (own === undefined ? preview?.answer : undefined);
-  const blocked = !deletion.allowed || onlyAnAdmin(answer);
+  // An agent made active since the page was read is not in its count.
+  const heldByAgents =
+    agentsAreActive(answer) || (!deletion.allowed && deletion.activeAgents > 0);
+  const blocked = !deletion.allowed || onlyAnAdmin(answer) || heldByAgents;
 
   // What the page says of an answer takes the focus: the dialog it was confirmed in is gone.
   useEffect(() => {
@@ -363,7 +383,11 @@ export function AccountDeletionPage({
           data-deletion-blocked=""
           className="outline-none"
         >
-          <Alert variant="info">{t('account.deletion.blocked')}</Alert>
+          <Alert variant="info">
+            {heldByAgents
+              ? t('account.deletion.agents-active')
+              : t('account.deletion.blocked')}
+          </Alert>
         </div>
       ) : (
         <>

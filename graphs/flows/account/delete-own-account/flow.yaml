@@ -5,8 +5,8 @@
 #   (apps/auth-server/src/app/helpers/account-operation-guard.ts), the route
 #   (apps/auth-server/src/app/routes/account/deletion.ts), the deletion's steps
 #   (apps/auth-server/src/app/helpers/account-deletion.ts), those it shares with the end of an unclaimed account
-#   (apps/auth-server/src/app/helpers/account-removal.ts), and the two database functions that hold the rule and the
-#   delete (migration 0120).
+#   (apps/auth-server/src/app/helpers/account-removal.ts), and the database functions that hold the rule and the
+#   delete (migrations 0120 and 0163).
 # - An admin's deletion of an account is flows/admin/account-delete: another operation, under an approval, which this
 #   one never replaces for an account that administers the realm.
 # - The back-channel logout tokens are queued in the deletion's transaction and sent after it by the delivery role
@@ -23,8 +23,9 @@ summary: >-
   token an agent acts with, and takes the constant a console sends once the person typed its confirmation. A realm that
   keeps deletions for an admin refuses the call. Otherwise the account is locked, a token whose browser session has
   ended is asked for a fresh sign-in, an account that holds an admin role or owns the client of a service account is
-  refused, every session ends with its back-channel logouts queued, and the
-  account is deleted with everything keyed to it and the developer clients and API keys it owns, with the events, in
+  refused, one with an active agent is told to deactivate it first (#1715), every session ends with its back-channel
+  logouts queued, and the
+  account is deleted with everything keyed to it and the developer clients, API keys and agents it owns, with the events, in
   one transaction. Audit records and events keep its id. The mail that says the account was deleted goes to its
   address, if it had one, after the answer.
 
@@ -86,13 +87,15 @@ context:
       'on': "the realm's accounts.allowSelfDeletion lets a person delete their account (the default)"
       'off': 'the realm keeps deletions for an admin'
   account:
-    values: [plain, administrator, serviceAccountOwner, agentOwner, gone]
+    values: [plain, administrator, serviceAccountOwner, activeAgentOwner, gone]
     initial: any
     say:
-      plain: 'the account, once locked, holds no admin grant and owns no client of a service account and no agent'
+      plain: >-
+        the account, once locked, holds no admin grant and owns no client of a service account and no active agent; it
+        may own inactive ones
       administrator: 'it holds an admin grant that is not revoked'
       serviceAccountOwner: 'it owns, as a developer, the client a service account is bound to'
-      agentOwner: 'it owns an agent, active or not (#1664)'
+      activeAgentOwner: 'it owns an active agent, one made active again while the deletion waited for the lock included (#1715)'
       gone: 'another deletion of it committed after the token guard read it'
   address:
     values: [set, none]
@@ -113,7 +116,7 @@ guards:
   sessionEnded: "session == 'ended'"
   endedMeanwhile: "session == 'endedMeanwhile'"
   onlyAnAdmin: "account == 'administrator' or account == 'serviceAccountOwner'"
-  ownsAgent: "account == 'agentOwner'"
+  ownsActiveAgent: "account == 'activeAgentOwner'"
   hasAddress: "address == 'set'"
 
 effects:
@@ -142,12 +145,12 @@ initial: idle
 states:
   idle:
     title: Wait for a deletion request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/deletion.ts:134
+    source: apps/auth-server/src/app/routes/account/deletion.ts:143
     on:
       DELETE:
         target: checkingToken
         say: 'POST /account/v1-rc.1/deletion, past the token guard'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:135
+        source: apps/auth-server/src/app/routes/account/deletion.ts:144
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -213,34 +216,37 @@ states:
       - guard: notConfirmed
         target: validation_error.confirmation
         say: 'the body is not the confirmation alone'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:68
+        source: apps/auth-server/src/app/routes/account/deletion.ts:77
       - target: readingPolicy
         say: 'the guard lets the request through, and it carries the confirmation'
 
   readingPolicy:
     title: Read whether the realm lets a person delete their account
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:219
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:234
     always:
       - guard: keptForAnAdmin
         target: disabled_by_realm.self_deletion
         say: 'the realm keeps deletions for an admin: nothing is read or changed'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:160
+        source: apps/auth-server/src/app/routes/account/deletion.ts:169
       - target: deleting
         say: 'the realm lets a person delete their account'
 
   deleting:
     title: Delete the account in one transaction
     description: >-
-      The account is locked FOR UPDATE, as an admin's deletion locks it, so nothing is added to it until the commit.
+      The account is locked FOR UPDATE, as an admin's deletion locks it, so nothing is added to it until the commit, and
+      its agents before that, so that none is changed or created and no tree roots in one.
       Under the lock the session behind the token is read, since an access token outlives the session it came through,
-      then the rule, then whether the account owns an agent, then the address of the last mail. Every session ends through the path every
+      then the rule, then whether an agent of the account is active, then the address of the last mail. Every session ends through the path every
       revocation takes: its unredeemed codes are spent, and one back-channel logout for the account's sub is queued per
-      session and client that has a logout URI. The database function reads the rule again and deletes the account, with
+      session and client that has a logout URI. The database function reads the rule again and that no agent is active,
+      and deletes the agents, whose handles stay taken in the realm, and the account, with
       its credentials, recovery codes, consents, attributes, refresh tokens and codes, and the developer clients it owns
       with their API keys; a resource server it registered stays, with no owner. The events, their actor the person:
-      user.signed_out when a session ended, one client.deleted per client, and user.deleted. Audit rows and events keep
-      the account's id, which no foreign key ties to it.
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:224
+      user.signed_out when a session ended, one client.deleted per client, one user.agent_deleted per agent, and
+      user.deleted. Audit rows, events and the agent token ledger keep the account's id and the agents', which no foreign
+      key ties to them.
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:239
     invoke: { external: accountStore }
     on:
       DONE:
@@ -252,33 +258,33 @@ states:
 
   decidingDeletion:
     title: Answer as the transaction did
-    source: apps/auth-server/src/app/routes/account/deletion.ts:155
+    source: apps/auth-server/src/app/routes/account/deletion.ts:164
     always:
       - guard: accountGone
         target: unauthorized.account_gone
         say: 'the lock found no account: another deletion committed first'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:233
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:248
       - guard: endedMeanwhile
         target: insufficient_user_authentication.session_ended
         say: 'the session behind the token ended since the guard read it: nothing changed'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:236
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:251
       - guard: onlyAnAdmin
         target: conflict.only_an_admin
         say: 'the account holds an admin role, or owns the client of a service account'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:221
-      - guard: ownsAgent
-        target: conflict.owns_agent
-        say: 'the account owns an agent, which the database keeps its owner for'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:238
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:236
+      - guard: ownsActiveAgent
+        target: active_agents.to_deactivate
+        say: 'an agent of the account is active: an agent never outlives its owner silently (ADR-014 §13)'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:264
       - guard: hasAddress
         target: deleted
         effect: [removeAccountAndMail]
         say: 'the account is gone, and the last mail goes to its address after the answer'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:314
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:334
       - target: deleted
         effect: [removeAccount]
         say: 'the account is gone, and it had no address to write to'
-        source: apps/auth-server/src/app/helpers/account-deletion.ts:322
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:342
 
   # The answers.
 
@@ -288,7 +294,7 @@ states:
     description: >-
       The token names no account from here on: each later call answers 401, its refresh tokens fail, and an access token
       an app holds works, where it is checked offline, until it runs out.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:157
+    source: apps/auth-server/src/app/routes/account/deletion.ts:166
     response:
       status: 204
 
@@ -343,7 +349,7 @@ states:
     description: >-
       A person who signed out everywhere, or changed the password, ended the session: an access token of it, which other
       operations accept until it runs out, deletes nothing.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:167
+    source: apps/auth-server/src/app/routes/account/deletion.ts:176
     response:
       status: 401
       headers:
@@ -358,7 +364,7 @@ states:
   validation_error.confirmation:
     type: final
     title: Refuse a call without the confirmation
-    source: apps/auth-server/src/app/routes/account/deletion.ts:144
+    source: apps/auth-server/src/app/routes/account/deletion.ts:153
     response:
       status: 400
       body:
@@ -370,7 +376,7 @@ states:
   disabled_by_realm.self_deletion:
     type: final
     title: Refuse a deletion the realm keeps for an admin
-    source: apps/auth-server/src/app/routes/account/deletion.ts:160
+    source: apps/auth-server/src/app/routes/account/deletion.ts:169
     response:
       status: 403
       body:
@@ -385,7 +391,7 @@ states:
     description: >-
       Whatever the realm's policy says: removing an admin is the administration's own operation, under the two-admin
       rule (ADR-019 Decision 7), and a service account's client would go with the account that owns it.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:162
+    source: apps/auth-server/src/app/routes/account/deletion.ts:171
     response:
       status: 409
       body:
@@ -394,25 +400,26 @@ states:
         code: conflict
         trace_id: the request id
 
-  conflict.owns_agent:
+  active_agents.to_deactivate:
     type: final
-    title: Refuse to delete an account that owns an agent
+    title: Ask for the agents to be deactivated first
     description: >-
-      Nobody deletes it, an admin included (admin.account-delete), until a deletion says what becomes of the agents
-      (#1715). It holds whatever AUTHORITY_TREE_ENABLED says: the agents outlive the switch. Nothing ended on the way.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:164
+      The person deactivates each agent (account.agents.deactivate), which ends whatever it may do, and deletes the
+      account then; an admin deletes it with its agents as they are (admin.account-delete). It holds whatever
+      AUTHORITY_TREE_ENABLED says: the agents outlive the switch. Nothing ended on the way.
+    source: apps/auth-server/src/app/routes/account/deletion.ts:173
     response:
       status: 409
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        type: https://docs.qauth.dev/reference/problem-types/#active-agents
         status: 409
-        code: conflict
+        code: active_agents
         trace_id: the request id
 
   unauthorized.account_gone:
     type: final
     title: Answer a token whose account another deletion removed
-    source: apps/auth-server/src/app/routes/account/deletion.ts:171
+    source: apps/auth-server/src/app/routes/account/deletion.ts:180
     response:
       status: 401
       headers:
@@ -439,7 +446,7 @@ states:
   server_error.store:
     type: final
     title: Fail on a database error
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:224
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:239
     response:
       status: 500
       body: the error handler's problem document, with the trace id
@@ -456,7 +463,7 @@ assertions:
   - id: no-deletion-from-an-ended-session
     never: 'deleted and (sessionEnded or endedMeanwhile)'
     say: 'A token whose browser session has ended never deletes the account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:236
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:251
   - id: no-deletion-by-an-agent
     never: 'deleted and delegated'
     say: 'An act-chain token never deletes an account'
@@ -464,16 +471,20 @@ assertions:
   - id: no-deletion-unconfirmed
     never: 'deleted and notConfirmed'
     say: 'A call without the confirmation never deletes the account'
-    source: apps/auth-server/src/app/routes/account/deletion.ts:68
+    source: apps/auth-server/src/app/routes/account/deletion.ts:77
   - id: the-realm-may-keep-deletions-for-an-admin
     never: 'deleted and keptForAnAdmin'
     say: 'While accounts.allowSelfDeletion is off, no person deletes their own account'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:219
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:234
   - id: never-an-admins-account
     never: 'deleted and onlyAnAdmin'
     say: 'An account that holds an admin role, or owns the client of a service account, is never deleted by its person'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:238
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:253
+  - id: never-with-an-active-agent
+    never: 'deleted and ownsActiveAgent'
+    say: 'An account that owns an active agent is never deleted by its person'
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:264
   - id: mail-only-after-a-deletion
     never: 'mailed and not deleted'
     say: 'The mail that says the account was deleted is sent only once it is'
-    source: apps/auth-server/src/app/helpers/account-deletion.ts:316
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:336

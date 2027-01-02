@@ -301,7 +301,7 @@ entries:
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/account-deletion.tsx:353
+    source: apps/account-console/src/components/account-deletion.tsx:373
   - from: deleteAccount # once the account is deleted, with ?deleted=true: the console's session went with it
     to: signedOut
     how: auto

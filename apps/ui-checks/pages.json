@@ -1066,6 +1066,10 @@
               "path": "/security/delete-account?state=blocked"
             },
             {
+              "name": "active-agents",
+              "path": "/security/delete-account?state=active-agents"
+            },
+            {
               "name": "loading",
               "path": "/security/delete-account?state=loading"
             },
