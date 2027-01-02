@@ -20,7 +20,8 @@ test that cites a registered spec section counts as evidence for that row.
 - **Configured only through the environment** (below). The suite refuses to start without
   `QAUTH_WIRE_ALLOW_WRITES=1`, because it signs users up and uses clients on the server it
   targets.
-- **A run has one account, from hosted sign-up.** The global setup signs it up
+- **A run has one account, from hosted sign-up** (the project `authority-tree` has
+  [two](#the-server-with-the-authority-tree-on)). The global setup signs it up
   (`src/fixtures/sign-up.ts`: `prompt=create`, the code from the mail sink, a new password), and a
   test takes it from `signInAccount()` or `newBrowser()`. Do not sign up another one in a test: the
   server mails at most ten codes an hour for one address the suite connects from
@@ -44,7 +45,8 @@ test that cites a registered spec section counts as evidence for that row.
   reporter (below), `pnpm wire-coverage` does the same. An `experimental` operation is exempt: a
   default deployment does not serve it, which `suites/experimental/` checks. The Authority Tree's
   own routes (`/agent/`, `/agent-sessions`, `/agent-tokens`) are experimental and need a tagged test
-  all the same, in `suites/authority-tree/`: `src/operation-coverage.test.ts` reads the titles there.
+  all the same, in `suites/authority-tree/`: `src/operation-coverage.test.ts` reads the titles there,
+  and refuses a test there that is turned off (`.skip`, `.todo`).
 - **`exempt-operations.json` may only shrink.** It lists the stable operations that have no wire
   test yet, each with the `operation`, a `reason` and the `issue` that ends the exemption.
   `nx run wire-suite:exempt-operations` compares it with the base branch (`NX_BASE`, or `main`)
