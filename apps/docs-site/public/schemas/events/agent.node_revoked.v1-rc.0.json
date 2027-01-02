@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/agent.node_revoked.v1-rc.0.json",
   "title": "urn:qauth:event:agent.node_revoked:v1-rc.0",
-  "description": "The agent.node_revoked event, v1-rc.0. A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired, for the 20 newest at most: after a renewal it can have two. Recorded once for each end, whatever caused it, as a rule within two seconds; where many end at once, as in the sign-out of a whole realm, it takes longer. The time is that of the end. An end of what had ended before records none. The subject is the person.",
+  "description": "The agent.node_revoked event, v1-rc.0. A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired: after a renewal it can have two, and more when it renews more often. Recorded once for each end, whatever caused it, as a rule within two seconds; where many end at once, as in the sign-out of a whole realm, it takes longer. The time is that of the end. An end of what had ended before records none. The subject is the person.",
   "type": "object",
   "properties": {
     "id": {
@@ -207,7 +207,7 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-          "description": "The `jti` of the token of the node. The chain of each token below the node names it, or the other one of a node with two."
+          "description": "The `jti` of the token of the node. The chain of each token below the node names it, or another token of the node, which has an event of its own."
         }
       },
       "required": [

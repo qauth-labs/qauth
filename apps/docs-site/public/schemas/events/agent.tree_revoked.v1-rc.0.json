@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/agent.tree_revoked.v1-rc.0.json",
   "title": "urn:qauth:event:agent.tree_revoked:v1-rc.0",
-  "description": "The agent.tree_revoked event, v1-rc.0. An Authority Tree ended, with every agent in it and the refresh token of its approval (ADR-014 §6): no token of it works any more, and no new one is issued. Recorded once for each end, whatever caused it, as a rule within two seconds; where many end at once, as in the sign-out of a whole realm, it takes longer. The time is that of the end. An end of what had ended before records none. The subject is the person.",
+  "description": "The agent.tree_revoked event, v1-rc.0. An Authority Tree ended, with every agent in it and the refresh token of its approval (ADR-014 §6): no new token of it is issued, and introspection answers each that it had as inactive. A server that only verifies tokens itself accepts one until it expires, unless it acts on this event. Recorded once for each end, whatever caused it, as a rule within two seconds; where many end at once, as in the sign-out of a whole realm, it takes longer. The time is that of the end. An end of what had ended before records none. The subject is the person.",
   "type": "object",
   "properties": {
     "id": {

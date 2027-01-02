@@ -150,8 +150,8 @@ What a stream hears when an operator switches something off ([Accounts](/operate
   [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)). Whatever ends the tree
   or a part of it, a person, an admin, a replay, a changed password, a script of yours, the stream
   receives one CAEP `session-revoked` within about two seconds. It names the whole tree by its
-  `tree_id`, or an agent in it by the `jti` of its token, and two when that agent had just renewed,
-  20 at most
+  `tree_id`, or an agent in it by the `jti` of its token, with one for each live token: two when that
+  agent had just renewed
   ([what a receiver does with it](/operate/token-checks/#signals-shorten-the-window)). It goes to
   every stream that added the person, whichever client the agent is of, with the reason and with no
   client named. A mass end, such as the

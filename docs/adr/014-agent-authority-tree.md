@@ -632,8 +632,10 @@
 >   route delivers, webhooks too.
 > - A node is named by a token it was started or renewed with, and has an event for each of
 >   them that had not expired: a child's `chain` may name either. A token it narrowed for
->   itself has none. An agent decides how often it is renewed, so the 20 newest are told
->   and no more: one end must not flood every receiver of the person.
+>   itself has none. They are told however many they are, and an agent decides how often
+>   it is renewed: a limit would let one renew its first token, and every child it started
+>   with it, out of the signal. Each took a request at the token endpoint, which limits
+>   them, and an event of its own. The request that ends the node waits a second at most.
 > - `initiating_entity` is `user` for the person, `admin` for an admin and `system` for all
 >   else, a client and a node included. A tree that the database ended with its grant has
 >   `system` in its row, so there the reason decides: a withdrawn consent is the person's.

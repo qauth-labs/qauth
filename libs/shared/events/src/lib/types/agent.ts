@@ -128,7 +128,7 @@ export const agentTreeRevoked = defineEventType({
   version: 1,
   rc: 0,
   title: 'Authority Tree revoked',
-  description: `An Authority Tree ended, with every agent in it and the refresh token of its approval (ADR-014 §6): no token of it works any more, and no new one is issued. ${RECORDED_ONCE}`,
+  description: `An Authority Tree ended, with every agent in it and the refresh token of its approval (ADR-014 §6): no new token of it is issued, and introspection answers each that it had as inactive. A server that only verifies tokens itself accepts one until it expires, unless it acts on this event. ${RECORDED_ONCE}`,
   category: 'user',
   severity: 'info',
   since: AGENTS_RELEASE,
@@ -145,7 +145,7 @@ export const agentNodeRevoked = defineEventType({
   version: 1,
   rc: 0,
   title: 'Node of an Authority Tree revoked',
-  description: `A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired, for the 20 newest at most: after a renewal it can have two. ${RECORDED_ONCE}`,
+  description: `A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired: after a renewal it can have two, and more when it renews more often. ${RECORDED_ONCE}`,
   category: 'user',
   severity: 'info',
   since: AGENTS_RELEASE,
@@ -153,7 +153,7 @@ export const agentNodeRevoked = defineEventType({
   data: z.strictObject({
     ...endMembers(),
     jti: recordId(
-      'The `jti` of the token of the node. The chain of each token below the node names it, or the other one of a node with two.'
+      'The `jti` of the token of the node. The chain of each token below the node names it, or another token of the node, which has an event of its own.'
     ),
   }),
   security: true,
