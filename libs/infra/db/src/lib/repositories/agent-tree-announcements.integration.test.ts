@@ -22,6 +22,7 @@ import {
   createAgentTokenLedgerRepository,
   type NewAgentTokenLedgerRow,
 } from './agent-token-ledger.repository';
+import { ANNOUNCED_NODE_TOKENS } from './agent-tree-announcements';
 import { createRealmsRepository } from './index';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
@@ -202,7 +203,21 @@ describe('who was told of an end in an Authority Tree (real Postgres, #1736)', (
     expect(await mark(await onlyEnd())).toMatchObject({
       treeId,
       wholeTree: false,
-      nodeTokens: [first, renewed],
+      nodeTokens: [renewed, first],
+    });
+  });
+
+  it('names the newest tokens alone of a node that was renewed over and over', async () => {
+    const { treeId, root } = await plant();
+    const node = randomUUID();
+    const tokens: string[] = [];
+    for (let n = 0; n < ANNOUNCED_NODE_TOKENS + 5; n++)
+      tokens.push(
+        await mint(treeId, node, 'spawn', { ...root, issuedAt: NOW - n })
+      );
+    await end({ treeId, nodeId: node });
+    expect(await mark(await onlyEnd())).toMatchObject({
+      nodeTokens: tokens.slice(0, ANNOUNCED_NODE_TOKENS),
     });
   });
 

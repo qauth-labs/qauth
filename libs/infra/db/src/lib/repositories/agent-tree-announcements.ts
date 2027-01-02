@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  desc,
   eq,
   gt,
   type InferSelectModel,
@@ -20,6 +21,13 @@ import { agentTreeEnds } from '../schema/agent-tree-ends';
  */
 
 type EndRow = InferSelectModel<typeof agentTreeEnds>;
+
+/**
+ * The most tokens of an ended node that are named. An agent decides how often it is
+ * renewed, and each token is an event for every receiver of the person: no agent may
+ * flood them with one end. One that renews as it should has two.
+ */
+export const ANNOUNCED_NODE_TOKENS = 20;
 
 /** An end nobody was told of yet, by its place in the order of the page. */
 export type UnannouncedEnd = Pick<EndRow, 'id' | 'endedAt'>;
@@ -48,9 +56,10 @@ export interface AnnouncedEnd extends Pick<
 > {
   /**
    * Where a node ended and its tree did not, the `jti` of each token the node was
-   * started or renewed with that had not expired, oldest first. Each names the
-   * node in the `chain` of what was made from it. The tokens it narrowed for
-   * itself are left out: their `chain` names one of these.
+   * started or renewed with that had not expired, newest first and
+   * {@link ANNOUNCED_NODE_TOKENS} at most. Each names the node in the `chain` of what
+   * was made from it. The tokens it narrowed for itself are left out: their `chain`
+   * names one of these.
    */
   readonly nodeTokens: readonly string[];
 }
@@ -126,9 +135,10 @@ export function createAgentTreeAnnouncements(
                 )
               )
               .orderBy(
-                asc(agentTokenLedger.issuedAt),
-                asc(agentTokenLedger.jti)
-              );
+                desc(agentTokenLedger.issuedAt),
+                desc(agentTokenLedger.jti)
+              )
+              .limit(ANNOUNCED_NODE_TOKENS);
       return {
         realmId,
         treeId,

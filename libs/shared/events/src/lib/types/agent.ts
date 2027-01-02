@@ -86,7 +86,7 @@ const endMembers = () => ({
     'The session’s id: the `tree_id` of every token of its Authority Tree.'
   ),
   endedBy: extensibleEnum(AGENT_END_ACTORS).describe(
-    '`user`: the person whose tree it is, by ending it or by withdrawing the consent it started from. `admin`: an administrator. `client`: the client of a token, by revoking it. `node`: an agent of the tree. `system`: QAuth, for what `reason` says, such as a changed password or a refresh token that was used twice. The set may grow in a minor release.'
+    '`user`: the person whose tree it is, by ending it or by withdrawing the consent it started from. `admin`: an administrator. `client`: the client of a token, by revoking it, or an agent that withdrew the consent for the person. `node`: an agent of the tree. `system`: QAuth, for what `reason` says, such as a changed password or a refresh token that was used twice. The set may grow in a minor release.'
   ),
   reason: extensibleEnum(AGENT_END_REASONS).describe(
     'Why it ended: a revocation that named it (`client_revocation`, `node_revocation`, `owner_revocation`), what the refresh token of the approval was revoked for, such as `consent_revoked`, `password_changed` or `replay_detected`, or what was taken from the client or the account, such as `client_deleted`. `unknown` when none was recorded. The set may grow in a minor release.'
@@ -121,7 +121,7 @@ const SESSION_REVOKED = {
 
 /** When both are recorded, and for what not. */
 const RECORDED_ONCE =
-  'Recorded within two seconds of the end, once for each, whatever caused it. An end of what had ended before records none. The subject is the person.';
+  'Recorded once for each end, whatever caused it, as a rule within two seconds; where many end at once, as in the sign-out of a whole realm, it takes longer. The time is that of the end. An end of what had ended before records none. The subject is the person.';
 
 export const agentTreeRevoked = defineEventType({
   name: 'agent.tree_revoked',
@@ -145,7 +145,7 @@ export const agentNodeRevoked = defineEventType({
   version: 1,
   rc: 0,
   title: 'Node of an Authority Tree revoked',
-  description: `A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired: after a renewal it can have two. ${RECORDED_ONCE}`,
+  description: `A node of an Authority Tree, which is one agent under its key, ended with every node below it, and the rest of the tree goes on (ADR-014 §6). One event for each token the node was started or renewed with that had not expired, for the 20 newest at most: after a renewal it can have two. ${RECORDED_ONCE}`,
   category: 'user',
   severity: 'info',
   since: AGENTS_RELEASE,

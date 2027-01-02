@@ -632,14 +632,17 @@
 >   route delivers, webhooks too.
 > - A node is named by a token it was started or renewed with, and has an event for each of
 >   them that had not expired: a child's `chain` may name either. A token it narrowed for
->   itself has none.
+>   itself has none. An agent decides how often it is renewed, so the 20 newest are told
+>   and no more: one end must not flood every receiver of the person.
 > - `initiating_entity` is `user` for the person, `admin` for an admin and `system` for all
 >   else, a client and a node included. A tree that the database ended with its grant has
 >   `system` in its row, so there the reason decides: a withdrawn consent is the person's.
->   An admin who withdraws one ends the tree by name, before the database does.
+>   Whoever else withdraws one for them, an admin or an agent, ends the tree by name,
+>   before the database does.
 > - A stream gets them by its rules of before: the event it asked for, and the person it
->   added, whom a `jwt_id` is matched on. The sweep of a stream's subjects waits until the
->   ends of a person's trees are told of.
+>   added, whom a `jwt_id` is matched on. So it learns that an agent of the person ended,
+>   and why, also of one that never called it, and no client is named. The sweep of a
+>   stream's subjects waits until the ends of a person's trees are told of.
 >
 > No other rule changed.
 
