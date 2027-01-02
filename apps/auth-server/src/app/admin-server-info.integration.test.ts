@@ -75,6 +75,7 @@ interface ServerInfoBody {
     enabled: boolean;
     enabledByDefault: boolean;
   }>;
+  agentBearerLeafResources: string[];
   experimental: Array<{ feature: string; docs: string }>;
 }
 
@@ -214,6 +215,7 @@ describe('the server-info operation (#677, real containers)', () => {
       expect.objectContaining({ name: 'ADMIN_API_ENABLED', enabled: true })
     );
     expect(Array.isArray(body.experimental)).toBe(true);
+    expect(body.agentBearerLeafResources).toEqual([]);
     // No value of a setting is answered: a switch is on or off, and nothing else.
     for (const entry of body.switches) {
       expect(Object.keys(entry).sort()).toEqual([

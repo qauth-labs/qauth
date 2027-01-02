@@ -934,6 +934,14 @@ export interface AdminClientPatchInput {
   environment?: 'development' | 'staging' | 'production' | null;
   isAgent?: boolean | null;
   maxAgentMode?: 'readonly' | 'admin' | 'exec' | null;
+  spawnAllowlist?: string[] | null;
+  registeredRights?: {
+    [key: string]: {
+      actions?: string[];
+      locations?: string[] | null;
+    } | null;
+  } | null;
+  eventAudiences?: string[] | null;
   verifiedDomain?: string | null;
   firstPartyProfile?: 'web_redirect' | 'native_backend' | null;
   firstPartyPolicy?: {
@@ -997,6 +1005,14 @@ export interface AdminClientCreateRequestInput {
   environment?: 'development' | 'staging' | 'production';
   isAgent?: boolean;
   maxAgentMode?: 'readonly' | 'admin' | 'exec';
+  spawnAllowlist?: string[];
+  registeredRights?: {
+    [key: string]: {
+      actions: string[];
+      locations?: string[];
+    };
+  };
+  eventAudiences?: string[];
   verifiedDomain?: string;
   firstPartyProfile?: 'web_redirect' | 'native_backend';
   firstPartyPolicy?: {
@@ -1325,6 +1341,17 @@ export interface AdminClient {
   environment: 'development' | 'staging' | 'production';
   isAgent: boolean;
   maxAgentMode: 'readonly' | 'admin' | 'exec' | null;
+  /** The agent types an agent of the client may start (ADR-014 §11), by client_id, itself among them when it may start its own type; empty when it starts none. A name and no reference: an entry that is no agent type any more stays, and gives nothing. Only on an agent type: an agent client with a maxAgentMode. */
+  spawnAllowlist: string[];
+  /** The most an agent of the client may ever hold, whatever a person approves (ADR-014 §5): for each credential adapter its actions and, where they are bounded, its locations. An adapter it does not name gives nothing; one without locations has every place, and one with an empty list none. Only on an agent type. */
+  registeredRights: {
+    [key: string]: {
+      actions: string[];
+      locations?: string[];
+    };
+  };
+  /** The resources the client may report the actions of agents for (ADR-014 §7), each as the aud of a token names it; empty when it reports nothing. Never on a public client. */
+  eventAudiences: string[];
   /** The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first. */
   verifiedDomain: string | null;
   /** The first-party profile an operator set (ADR-017 Decision 2), or null when the client is not first party. */
@@ -2409,6 +2436,17 @@ export interface AdminRegisteredClient {
   environment: 'development' | 'staging' | 'production';
   isAgent: boolean;
   maxAgentMode: 'readonly' | 'admin' | 'exec' | null;
+  /** The agent types an agent of the client may start (ADR-014 §11), by client_id, itself among them when it may start its own type; empty when it starts none. A name and no reference: an entry that is no agent type any more stays, and gives nothing. Only on an agent type: an agent client with a maxAgentMode. */
+  spawnAllowlist: string[];
+  /** The most an agent of the client may ever hold, whatever a person approves (ADR-014 §5): for each credential adapter its actions and, where they are bounded, its locations. An adapter it does not name gives nothing; one without locations has every place, and one with an empty list none. Only on an agent type. */
+  registeredRights: {
+    [key: string]: {
+      actions: string[];
+      locations?: string[];
+    };
+  };
+  /** The resources the client may report the actions of agents for (ADR-014 §7), each as the aud of a token names it; empty when it reports nothing. Never on a public client. */
+  eventAudiences: string[];
   /** The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first. */
   verifiedDomain: string | null;
   /** The first-party profile an operator set (ADR-017 Decision 2), or null when the client is not first party. */
@@ -3915,12 +3953,14 @@ export interface AdminExperimentalFeature {
   docs: string;
 }
 
-/** What describes the whole deployment: its release, its deployment switches and its experimental features. */
+/** What describes the whole deployment: its release, its deployment switches, the resources that take an agent’s token only as Bearer and its experimental features. */
 export interface AdminServerInfo {
   /** The QAuth release the server was built from; `0.0.0-dev` for a build that is none. */
   version: string;
   /** Every deployment switch, in the configuration registry’s order. */
   switches: AdminDeploymentSwitch[];
+  /** The resources of AGENT_BEARER_LEAF_RESOURCES, each as the aud of a token names it: a token an agent type narrows to one of them alone is bound to no DPoP key. Empty when every token of an agent type is bound to its key. Read-only. */
+  agentBearerLeafResources: string[];
   /** The experimental features the deployment turns on, in the registry’s order. */
   experimental: AdminExperimentalFeature[];
 }

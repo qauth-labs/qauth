@@ -223,10 +223,12 @@ describe('the server-info operation (#677)', () => {
         registry: [],
         config: {},
         experimental: [item],
+        agentBearerLeafResources: ['https://mcp.example.com/notes'],
       });
       expect(info).toEqual({
         version: '0.4.0',
         switches: [],
+        agentBearerLeafResources: ['https://mcp.example.com/notes'],
         experimental: [
           {
             feature: 'plugin-api',
@@ -256,7 +258,12 @@ describe('the server-info operation (#677)', () => {
         expect.arrayContaining(['200', '400', '401', '403', '404'])
       );
       expect(document.components?.schemas?.['AdminServerInfo']).toMatchObject({
-        required: ['version', 'switches', 'experimental'],
+        required: [
+          'version',
+          'switches',
+          'agentBearerLeafResources',
+          'experimental',
+        ],
       });
       const { checkApiConventions } =
         await import('../../api-conventions/openapi-conventions');
