@@ -626,6 +626,7 @@ async function changeSignInAddress(
       await fastify.repositories.refreshTokens.revokeAllForUser(
         userId,
         'identifier_changed',
+        { trees: 'end' },
         tx
       );
       await emitUserEvent(

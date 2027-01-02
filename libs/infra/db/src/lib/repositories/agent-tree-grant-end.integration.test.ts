@@ -10,6 +10,9 @@
  * server's `authority-tree-revocation.integration.test.ts`, and the roles that fire
  * the trigger are in `../database-users/database-users.integration.test.ts`.
  *
+ * And which tokens a sweep that spares trees leaves alone (ADR-014 decision 1,
+ * #1726), which keeps the trigger from ending their tree.
+ *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -28,7 +31,8 @@ import type {
   RefreshToken,
   RefreshTokensRepository,
 } from '../../types';
-import { users } from '../schema/core';
+import { oauthClients, users } from '../schema/core';
+import { sessionRefreshFamilies } from '../schema/sessions';
 import { refreshTokens } from '../schema/tokens';
 import {
   type AgentTokenLedgerRepository,
@@ -38,6 +42,7 @@ import {
   createOAuthClientsRepository,
   createRealmsRepository,
   createRefreshTokensRepository,
+  createSessionsRepository,
   createUsersRepository,
 } from './index';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -98,20 +103,27 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
     {
       before,
       expiresAt = Date.now() + HOUR,
-    }: { before?: RefreshToken; expiresAt?: number } = {},
+      client = clientRowId,
+      authTime = null,
+    }: {
+      before?: RefreshToken;
+      expiresAt?: number;
+      client?: string;
+      authTime?: number | null;
+    } = {},
     tx?: DbClient
   ) =>
     tokens.create(
       {
         userId,
-        oauthClientId: clientRowId,
+        oauthClientId: client,
         tokenHash: randomBytes(32).toString('hex'),
         familyId: before?.familyId,
         previousTokenHash: before?.tokenHash,
         familyCreatedAt: Date.now(),
         familySessionExpiresAt: null,
         consentBasis: 'user',
-        authTime: null,
+        authTime,
         amr: null,
         upstream: null,
         treeId,
@@ -123,7 +135,10 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
     );
 
   /** A tree with a child, and the refresh token of its root. */
-  async function plant(expiresAt?: number) {
+  async function plant(
+    expiresAt?: number,
+    of: { client?: string; authTime?: number } = {}
+  ) {
     const treeId = randomUUID();
     const row = {
       treeId,
@@ -146,7 +161,7 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
       kind: 'spawn',
       depth: 1,
     });
-    return { treeId, token: await store(treeId, { expiresAt }) };
+    return { treeId, token: await store(treeId, { expiresAt, ...of }) };
   }
 
   /** What is left of a tree, and the record of its end. */
@@ -254,7 +269,12 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
     const tree = await plant();
 
     await db().transaction(async (tx) => {
-      await tokens.revokeAllForUser(userId, 'credentials_removed', tx);
+      await tokens.revokeAllForUser(
+        userId,
+        'credentials_removed',
+        { trees: 'end' },
+        tx
+      );
       await tx.delete(users).where(eq(users.id, userId));
     });
 
@@ -344,5 +364,105 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
     );
     for (const { treeId } of trees)
       expect(await stateOf(treeId)).toEqual(endedFor('consent_revoked'));
+  });
+
+  describe('a sweep of the person’s tokens (#1726)', () => {
+    const AUTH_TIME = Date.now() - 60_000;
+
+    /**
+     * What the person has of one sign-in: the tree of an agent, a token of that
+     * agent in no tree, the tree of a client that is an agent no more, and the
+     * token of an app.
+     */
+    async function signIn() {
+      const other = async (clientId: string) =>
+        (
+          await createOAuthClientsRepository(db()).create({
+            realmId,
+            clientId,
+            clientSecretHash: 'hash',
+            name: clientId,
+            redirectUris: ['https://app.example.com/cb'],
+            scopes: ['read'],
+            grantTypes: ['authorization_code', 'refresh_token'],
+          })
+        ).id;
+      await db()
+        .update(oauthClients)
+        .set({ isAgent: true })
+        .where(eq(oauthClients.id, clientRowId));
+      const authTime = AUTH_TIME;
+      const agent = await plant(undefined, { authTime });
+      const treeless = await store(null, { authTime });
+      const former = await plant(undefined, {
+        client: await other('former-agent'),
+        authTime,
+      });
+      const app = await store(null, { client: await other('app'), authTime });
+      const session = await createSessionsRepository(db()).create({
+        realmId,
+        userId,
+        authTime,
+        amr: ['pwd'],
+        expiresAt: Date.now() + HOUR,
+      });
+      await db()
+        .insert(sessionRefreshFamilies)
+        .values(
+          [agent.token, treeless, former.token, app].map(({ familyId }) => ({
+            sessionId: session.id,
+            familyId,
+          }))
+        );
+      return { agent, treeless, former, app, sessionId: session.id };
+    }
+
+    const SWEEPS: readonly (readonly [
+      method: string,
+      sweep: (sessionId: string, trees: 'spare' | 'end') => Promise<number>,
+    ])[] = [
+      [
+        'revokeAllForUser',
+        (_, trees) => tokens.revokeAllForUser(userId, 'swept', { trees }),
+      ],
+      [
+        'revokeFamiliesOfSignIns',
+        (_, trees) =>
+          tokens.revokeFamiliesOfSignIns(userId, [AUTH_TIME], 'swept', {
+            trees,
+          }),
+      ],
+      [
+        'revokeFamiliesOfSession',
+        (sessionId, trees) =>
+          tokens.revokeFamiliesOfSession(userId, sessionId, 'swept', { trees }),
+      ],
+    ];
+
+    it.each(SWEEPS)(
+      '%s spares the tree of an agent alone',
+      async (_, sweep) => {
+        const { agent, treeless, former, app, sessionId } = await signIn();
+
+        expect(await sweep(sessionId, 'spare')).toBe(3);
+
+        expect(await revokedFor(agent.token)).toBeUndefined();
+        expect(await stateOf(agent.treeId)).toEqual(ALIVE);
+        for (const token of [treeless, former.token, app])
+          expect(await revokedFor(token)).toBe('swept');
+        expect(await stateOf(former.treeId)).toEqual(endedFor('swept'));
+      }
+    );
+
+    it.each(SWEEPS)('%s ends every tree when told to', async (_, sweep) => {
+      const { agent, treeless, former, app, sessionId } = await signIn();
+
+      expect(await sweep(sessionId, 'end')).toBe(4);
+
+      for (const token of [agent.token, treeless, former.token, app])
+        expect(await revokedFor(token)).toBe('swept');
+      for (const { treeId } of [agent, former])
+        expect(await stateOf(treeId)).toEqual(endedFor('swept'));
+    });
   });
 });

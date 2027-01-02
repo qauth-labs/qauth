@@ -1431,6 +1431,25 @@ export interface RefreshFamilyRevocation {
   readonly revokedCount: number;
 }
 
+/**
+ * What a sweep of a person's refresh tokens does to their Authority Trees (ADR-014
+ * decision 1, #1726).
+ *
+ * A person who signs out keeps their agents, and every other sweep answers a danger
+ * or a grant that is gone. Both use the same methods, so each caller says which one
+ * it is, and there is no default.
+ */
+export interface TreeRule {
+  /**
+   * - `end`: the sweep revokes the families of trees as any other, and a tree ends
+   *   with its own.
+   * - `spare`: it leaves them alone while their client is an agent. The trees of a
+   *   client that is none any more end (ADR-015 Question 1), and so does a family
+   *   without a `tree_id`, whoever holds it.
+   */
+  readonly trees: 'spare' | 'end';
+}
+
 /** What ending a person's grant to one client revoked ({@link RefreshTokensRepository.revokeAllForUserAndClient}). */
 export interface ClientGrantRevocation {
   /** How many refresh tokens this call revoked. */
@@ -1627,7 +1646,8 @@ export interface RefreshTokensRepository {
    */
   revokeAllForUser(
     userId: string,
-    reason?: string,
+    reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
@@ -1642,6 +1662,7 @@ export interface RefreshTokensRepository {
     userId: string,
     authTimes: readonly number[],
     reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
@@ -1658,6 +1679,7 @@ export interface RefreshTokensRepository {
     userId: string,
     sessionId: string,
     reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
