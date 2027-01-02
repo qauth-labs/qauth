@@ -4835,6 +4835,30 @@ no new grant, and with the switch off, its default, both answer `404`.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
 
+### What agents did, as others report it
+
+Migration 0157 adds the empty table `agent_actions`, for what resource servers and agents
+report of an agent's actions, and the nullable column `event_audiences` to `oauth_clients`,
+for the resources a client may report about
+([#1678](https://github.com/qauth-labs/qauth/issues/1678),
+[who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
+yet, and nothing reads the column or the new setting `AGENT_EVENT_WINDOW`. The previous
+release keeps running on the new schema.
+
+The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with
+`AUTHORITY_TREE_ENABLED` off as well, so the role needs its grant in every deployment. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or
+with this statement:
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE "agent_actions" TO <api_role>;
+```
+
+Nothing checks the grant at boot. Without it `agent-ledger-purge` fails with
+`permission denied` every hour and deletes nothing of the ledger either.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

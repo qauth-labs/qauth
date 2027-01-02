@@ -17,6 +17,10 @@ have a case for each of them.
 
 The [SSF events](/reference/ssf-events/) go the other way: QAuth sends those.
 
+A resource server is to report only about the tokens that were meant for it. The operator says which
+resources those are, in [`event_audiences`](/operate/clients/#who-may-report-what-an-agent-did) of its
+client.
+
 ## The type
 
 ```text

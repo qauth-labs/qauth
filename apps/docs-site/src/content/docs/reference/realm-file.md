@@ -354,6 +354,16 @@ ask for no right at all.
 [What an agent type may ever hold](/operate/clients/#what-an-agent-type-may-ever-hold)
 says what it does.
 
+`event_audiences` lists the resources a client may report the actions of agents for
+([ADR-014](/reference/records/adr/014-agent-authority-tree/) §7): resource indicators,
+by the rules of a [`resources`](#resources) entry, each exactly as the `aud` of a token
+names it. A file that sets it on a public client (`token_endpoint_auth_method: none`) is
+refused. So a realm with a client that was made public while it had the list does not
+export until the seed command takes the list off. Left out, or `[]`, the client may report
+nothing.
+[Who may report what an agent did](/operate/clients/#who-may-report-what-an-agent-did)
+says what it is for.
+
 Three fields are the realm file's own:
 
 - `environment`: `development`, `staging` or `production`, the client's
@@ -721,8 +731,8 @@ nothing.
   selected; `needsSecret` marks a change that leaves the realm needing a
   secret it does not hold.
 - **A client field** tightens or loosens as its table says: fewer
-  `redirect_uris`, `scopes`, `grant_types`, `response_types`, `audience` or
-  `spawn_allowlist` entries is stricter; fewer actions, places or adapters in
+  `redirect_uris`, `scopes`, `grant_types`, `response_types`, `audience`,
+  `spawn_allowlist` or `event_audiences` entries is stricter; fewer actions, places or adapters in
   `registered_rights` are stricter, and so is a list of `locations` where there
   was none; `require_pkce: true` is stricter;
   `private_key_jwt` is stricter than the two secret methods, which are
@@ -883,7 +893,7 @@ the same digest, quoted.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
   client and member, and at the item of a list where the file has it. A member no admin operation writes yet (`audience`,
-  `spawn_allowlist`, `registered_rights`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `spawn_allowlist`, `registered_rights`, `event_audiences`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
   `registration_challenge`, `management_api_access`) is not changed through
   the admin API either:
   a change of one, or a created client that sets one, is refused (422).

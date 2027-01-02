@@ -311,6 +311,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each rule, for whoever builds a sender. **No endpoint takes the event yet**, and QAuth sends none.
   [Agent action event](https://docs.qauth.dev/reference/agent-action-event/)
   lists the members and says which are only the sender's claim.
+- **A table for what agents did, and who may report it** ([#1678], ADR-014 §7, §9).
+  `agent_actions` will hold each event that a resource server or a node of an Authority
+  Tree reports, once: with its tree, its agent and its person from QAuth's own ledger, and
+  the rest as the sender says it. **Nothing writes the table yet**: the endpoint comes with
+  [#1708]. A client of the seed manifest takes `event_audiences`, the resources it may
+  report about, each as a token's `aud` names it. An entry that is no absolute URI is
+  refused, and so is the member on a public client. An app that registers itself, a metadata
+  document, the developer API and an import through the admin API cannot set it.
+  `AGENT_EVENT_WINDOW`, 300 seconds by default and from 60 to 3600, will be how old such an
+  event may be. The hourly `agent-ledger-purge` deletes the actions of a tree with the tree,
+  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0157 adds the
+  table and the column, and where you apply the roles' grants by hand, the `api` role needs
+  a new one, or that job fails
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-agents-did-as-others-report-it)).
 - **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
   §5). An agent writes the request the person reads, so the person's approval alone
   is no bound. A realm file's client takes `registered_rights`: for each credential
@@ -11667,6 +11681,7 @@ It adds migrations 0068 and 0069.
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1664]: https://github.com/qauth-labs/qauth/issues/1664
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
+[#1678]: https://github.com/qauth-labs/qauth/issues/1678
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1687]: https://github.com/qauth-labs/qauth/issues/1687
@@ -11683,6 +11698,7 @@ It adds migrations 0068 and 0069.
 [#1711]: https://github.com/qauth-labs/qauth/issues/1711
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
+[#1708]: https://github.com/qauth-labs/qauth/issues/1708
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
