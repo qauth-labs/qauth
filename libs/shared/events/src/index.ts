@@ -13,6 +13,11 @@ export * from './lib/ssf-docs-page';
 export * from './lib/ssf-mapping';
 export * from './lib/types/admin';
 export {
+  AGENT_END_ACTORS,
+  AGENT_END_REASONS,
+  UNKNOWN_AGENT_END_REASON,
+} from './lib/types/agent';
+export {
   KEK_REF_MAX_LENGTH,
   ROTATING_KEY_ALGORITHMS,
   ROTATING_KEY_PURPOSES,

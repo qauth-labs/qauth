@@ -26,6 +26,7 @@ import {
   ssfMappingOf,
   STANDARD_SSF_EVENTS,
 } from './ssf-mapping';
+import { AGENT_END_REASONS, UNKNOWN_AGENT_END_REASON } from './types/agent';
 
 const validate = (definitions: readonly EventTypeDefinition[]) =>
   validateRegistry(definitions, dataJsonSchema);
@@ -59,6 +60,14 @@ const securityType = (
 });
 
 const withMapping = (ssf: SsfEventMapping) => securityType({ ssf });
+
+/** What a registered type is sent as, by its name. */
+function registeredMapping(name: string): SsfEventMapping {
+  const definition = getEventType(`urn:qauth:event:${name}:v1-rc.0`);
+  const mapping = definition && ssfMappingOf(definition);
+  if (mapping === undefined) throw new Error(`${name} has no mapping`);
+  return mapping;
+}
 
 describe('the SSF rule of the registry (#540)', () => {
   // The unit acceptance criterion of #540: a security type that declares
@@ -460,6 +469,60 @@ describe('the SSF rule of the registry (#540)', () => {
     );
   });
 
+  // Without its token the SET would name the user alone, and a receiver would end
+  // everything of theirs (#1736).
+  it('keeps a token to a user event that always names it, as a string', () => {
+    const problemsOf = (ssf: Omit<SsfEventMapping, 'event'>) =>
+      validate([withMapping({ event: CAEP_SESSION_REVOKED, ...ssf })]).join(
+        '\n'
+      );
+    expect(problemsOf({ token: 'label' })).toBe('');
+    for (const token of ['missing', 'note'])
+      expect(problemsOf({ token })).toContain(
+        `ssf.token needs a required data.${token}`
+      );
+    expect(problemsOf({ token: 'rebound' })).toContain(
+      'ssf.token: data.rebound is not a string'
+    );
+    expect(problemsOf({ token: 'label', session: 'note' })).toContain(
+      'ssf.token and ssf.session name one subject each'
+    );
+    expect(
+      problemsOf({ token: 'label', subject: 'client', clientOnly: true })
+    ).toContain(
+      'ssf.token needs ssf.subject "subject" and a type whose subject is a user'
+    );
+  });
+
+  it('fails an initiating entity that the data may leave out, and one CAEP does not know', () => {
+    const problemsOf = (
+      initiatingEntity: SsfEventMapping['initiatingEntity']
+    ) =>
+      validate([
+        withMapping({ event: CAEP_SESSION_REVOKED, initiatingEntity }),
+      ]).join('\n');
+    const map = { code_replay: 'policy', refresh_replay: 'system' } as const;
+    expect(problemsOf({ data: 'outcome', map })).toBe('');
+    expect(
+      problemsOf({ data: 'outcome', map: { code_replay: 'policy' } })
+    ).toContain(
+      'the map must list every value of data.outcome: refresh_replay'
+    );
+    for (const data of ['missing', 'note', 'label'])
+      expect(problemsOf({ data, map })).toContain(
+        `ssf.initiatingEntity needs a required data.${data} with a closed set of values`
+      );
+    expect(
+      problemsOf({
+        data: 'outcome',
+        map: { ...map, refresh_replay: 'client' as never },
+      })
+    ).toContain('ssf.initiatingEntity must be one of');
+    expect(problemsOf('client' as never)).toContain(
+      'ssf.initiatingEntity must be one of'
+    );
+  });
+
   it('fails a subject mapping for a type whose subject is not a user or a client', () => {
     expect(
       validate([securityType({ subject: 'api_key' })]).join('\n')
@@ -606,6 +669,36 @@ describe('the mapping table of #540', () => {
     expect(eventOf('urn:qauth:event:token.family_revoked:v1-rc.0')).toBe(
       CAEP_SESSION_REVOKED
     );
+  });
+
+  it('maps the end of an Authority Tree and of a node of one to CAEP session-revoked, for every receiver of the person (#1736)', () => {
+    for (const [name, subject] of [
+      ['agent.tree_revoked', { session: 'treeId' }],
+      ['agent.node_revoked', { token: 'jti' }],
+    ] as const) {
+      const mapping = registeredMapping(name);
+      expect(mapping, name).toMatchObject({
+        event: CAEP_SESSION_REVOKED,
+        ...subject,
+      });
+      expect(mapping, name).not.toHaveProperty('clientOnly');
+    }
+  });
+
+  it('has a message for every reason a tree ends for, but for an unknown one', () => {
+    for (const reason of AGENT_END_REASONS) {
+      const members = ssfEventMembers(registeredMapping('agent.tree_revoked'), {
+        time: '2027-01-02T09:30:00Z',
+        category: 'user',
+        data: { treeId: 't-1', endedBy: 'system', reason },
+      });
+      if (reason === UNKNOWN_AGENT_END_REASON)
+        expect(members).not.toHaveProperty('reason_admin');
+      else
+        expect(members, reason).toMatchObject({
+          reason_admin: { en: expect.stringMatching(/^[A-Z].*\.$/) },
+        });
+    }
   });
 
   it('keeps a realm subject to a type with no subject, and never to one client', () => {
@@ -827,6 +920,24 @@ describe('ssfEventMembers', () => {
       )
     ).toMatchObject({ initiating_entity: 'policy' });
   });
+
+  it.each([
+    ['user', 'user'],
+    ['admin', 'admin'],
+    ['client', 'system'],
+    ['node', 'system'],
+    ['system', 'system'],
+  ])(
+    'reads who ended an Authority Tree from the event, not from its actor: %s is %s (#1736)',
+    (endedBy, initiating) => {
+      expect(
+        ssfEventMembers(
+          registeredMapping('agent.tree_revoked'),
+          event({ actor: { type: 'client', id: 'app' }, data: { endedBy } })
+        )
+      ).toMatchObject({ initiating_entity: initiating });
+    }
+  );
 
   const PERSON = {
     type: 'user' as const,

@@ -17,6 +17,10 @@
 # - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
 #   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair
 #   writes it within ten seconds of the cache coming back.
+# - Each row of agent_tree_ends becomes security events once (#1736): agent.tree_revoked for a tree, agent.node_revoked for
+#   each live token of a node, which a receiver of shared signals gets as session-revoked. The request writes them after
+#   its commit, and the job agent-end-announcement does it for every other end and where the request could not. It changes
+#   no answer, so no step draws it.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
 schema: delurio-graph/0
@@ -41,6 +45,7 @@ scope:
     - 'whatever else ends the family of a tree, and the tree with it, in a flow of its own'
     - 'a token QAuth does not know, an access token that has expired and a token of another realm, which are answered as one of another client'
     - 'a key store that cannot be read, which is answered 503 before anything is revoked'
+    - 'the security events of the end, which are written after the commit and change no answer'
 
 claims:
   api:
