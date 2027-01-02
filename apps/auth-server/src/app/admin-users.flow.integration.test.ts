@@ -579,7 +579,7 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       }
     ));
 
-  /** An agent the account owns (#1664), which keeps the account. */
+  /** An agent the account owns, which its deletion takes along (#1715). */
   const createAgent = (realmId: string, ownerUserId: string) =>
     app().repositories.agents.create(realmId, {
       handle: `bot-${randomUUID().slice(0, 8)}`,
@@ -613,9 +613,9 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
         grant(await homeRealm(), userId, { kind: 'built-in', name: 'viewer' }),
     },
     {
-      what: 'its person created an agent',
-      underLock: 'gotAgent',
-      ends: 'conflict.agent_owner',
+      what: 'its person created an agent, which would go with it',
+      underLock: 'moved',
+      ends: 'precondition_failed.state_moved',
       change: async (userId) => createAgent(await homeRealm(), userId),
     },
     {
@@ -741,16 +741,6 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       given: { account: 'administrator' },
       ends: 'conflict.administrator',
       of: async () => (await adminOf(await homeRealm(), 'viewer')).userId,
-    },
-    {
-      what: 'an account that owns an agent',
-      given: { account: 'agentOwner' },
-      ends: 'conflict.agent_owner',
-      of: async () => {
-        const { userId } = await victim();
-        await createAgent(await homeRealm(), userId);
-        return userId;
-      },
     },
     {
       what: 'the ETag users.get answered before the account changed',

@@ -1026,12 +1026,25 @@ describe('each service role on a database user of its own (#498)', () => {
 
     // The deletion and its preview (#692), last: the api role's user may
     // delete an account only through the functions of migration 0120, which
-    // take the client it owns with it.
+    // take the client it owns with it, and its inactive agent (#1715).
+    const ownAgent = await fixture.app.repositories.agents.create(realm.id, {
+      handle: 'own-retired-bot',
+      displayName: 'Retired bot',
+      ownerUserId: userId,
+    });
+    if (typeof ownAgent === 'string') throw new Error(ownAgent);
+    await fixture.app.repositories.agents.update(
+      realm.id,
+      ownAgent.id,
+      { active: false },
+      ownAgent.version
+    );
     const preview = await call('GET', `${ACCOUNT}/deletion`, account);
     expect(preview.statusCode, preview.body).toBe(200);
     expect(json<{ allowed: boolean; clients: number }>(preview)).toMatchObject({
       allowed: true,
       clients: 1,
+      activeAgents: 0,
     });
     // The deletion reads the live session its token names.
     const authTime = (Math.floor(Date.now() / 1000) - 5) * 1000;
@@ -1062,6 +1075,9 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(deleted.statusCode, deleted.body).toBe(204);
     expect(
       await fixture.app.repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
+    expect(
+      await fixture.app.repositories.agents.findById(realm.id, ownAgent.id)
     ).toBeUndefined();
     expectNoPermissionError();
   });
@@ -1204,7 +1220,8 @@ describe('each service role on a database user of its own (#498)', () => {
     // no UPDATE and no DELETE on users), and ends its session as the sessions
     // repository's revokeForUser does: the session locked and revoked, its
     // unredeemed code spent, its registry row deleted and a back-channel
-    // logout notice written for the client with a logout URI.
+    // logout notice written for the client with a logout URI. Its active agent
+    // goes with it (#1715): what that may do ends as agents.revoke ends it.
     const doomed = (
       await fixture.app.repositories.users.create(
         { realmId: realm.id },
@@ -1235,6 +1252,28 @@ describe('each service role on a database user of its own (#498)', () => {
        VALUES (md5(random()::text), $1, $2, 'https://rp.example/cb', 'c', $3, $4)`,
       [defined(rp[0]).id, doomed, Date.now() + 60_000, defined(session[0]).id]
     );
+    const doomedAgent = await fixture.app.repositories.agents.create(realm.id, {
+      handle: 'admin-deleted-bot',
+      displayName: 'Deleted bot',
+      ownerUserId: doomed,
+    });
+    if (typeof doomedAgent === 'string') throw new Error(doomedAgent);
+    const doomedTree = randomUUID();
+    await fixture.app.repositories.agentTokenLedger.insert({
+      jti: randomUUID(),
+      treeId: doomedTree,
+      nodeId: randomUUID(),
+      realmId: realm.id,
+      userId: doomed,
+      agentId: doomedAgent.id,
+      clientId: 'release-lead',
+      kind: 'root',
+      scope: [],
+      aud: [],
+      depth: 0,
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + 600_000,
+    });
     const deleteFiled = await send('POST', approvals, {
       operation: 'users.delete',
       params: { userId: doomed },
@@ -1268,6 +1307,16 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(
       await fixture.app.repositories.users.findById(realm.id, doomed)
     ).toBeUndefined();
+    expect(
+      await fixture.app.repositories.agents.findById(realm.id, doomedAgent.id)
+    ).toBeUndefined();
+    const { rows: doomedEnds } = await fixture.app.dbPool.query(
+      'SELECT ended_by, reason FROM agent_tree_ends WHERE tree_id = $1',
+      [doomedTree]
+    );
+    expect(doomedEnds).toEqual([
+      { ended_by: `admin:${userId}`, reason: 'account_deleted' },
+    ]);
     const notices = await fixture.app.dbPool.query<{
       client_id: string;
       data: { sid: string };
