@@ -23,7 +23,7 @@ The auth server sends each person who must act to `/ui/interaction/{id}` and ser
 `/ui/` itself. Without a ceremony app behind `/ui/*`, every browser sign-in ends in a 404.
 Everything outside `/ui/` goes to the auth server. A proxy that splits the auth server's roles
 sends `/oauth/authorize`, the Interaction API and everything under `/auth/` to the nodes that hold
-`web`.
+`web`. The pages of agents, `/agents/`, go to the nodes that hold `api`.
 :::
 
 ## Checklist
@@ -84,6 +84,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
    are `/ui/login`. They go to the ceremony app, which has no such page and answers its own `404`.
 
 4. **Split by path.** `/ui/*` goes to the ceremony app. Every other path goes to the auth server.
+   That includes `/assets/ui/*`, the stylesheet and fonts of the auth server's own pages, and
+   `/agents/*`, the
+   [public pages of agents](/integrate/agent-authorization/#the-public-page-of-an-agent).
 5. **Strip cookies from `/ui/*`, both ways.** Remove the `Cookie` header from every request to
    `/ui/*`, including every separate `cookie` field of an HTTP/2 request, and drop every
    `Set-Cookie` from the answers. The ceremony app never sees QAuth's cookies and cannot set or

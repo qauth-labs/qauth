@@ -17,8 +17,9 @@
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
-> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
-> by which the person reads their trees and ends one (§6, §7, #1713). Parts it builds on
+> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
+> by which the person reads their trees and ends one (§6, §7, #1713), and the public
+> profile of an agent (§13, #1666). Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -568,6 +569,22 @@
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1666):** the public profile of §13 is built, behind the switch.
+> What the record left open:
+>
+> - The JSON names its format, `qauth-agent-profile/1-rc.0`, and the path carries no
+>   version. Its members are in camelCase, as in the account API.
+> - The owner's name is the one the `name` claim gives. An owner without one is "a verified
+>   account of this issuer", and no address or username stands in for it.
+> - The statement also says that the names and the description are not verified: the owner
+>   writes them, and a reader could take them for the issuer's word (T7).
+> - A cache keeps the page and the picture for a minute at most, so a profile that is made
+>   private is gone within that.
+> - The routes are in the `api` role, which alone may read the bindings.
+> - A binding is shown with its platform and its `external_login`, and nothing else of it.
+>
+> No other rule changed.
 
 ## Context
 

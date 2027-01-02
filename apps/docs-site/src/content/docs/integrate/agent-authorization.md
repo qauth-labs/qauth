@@ -147,6 +147,36 @@ registration with no token has no owner and is not checked.
 The same rule decides who creates an agent of their own through the account API
 ([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)).
 
+### The public page of an agent
+
+An agent that a person owns has a page on the realm's host, while the operator has
+`AUTHORITY_TREE_ENABLED` on: `https://auth.example.com/agents/release-bot` for the agent with
+the handle `release-bot`. Anybody can open it, without signing in. It shows the agent's
+name, description and picture, whether it is active, the name of its owner, and what it is
+called on other platforms. Ask for `application/json` to get
+[the same as JSON](/integrate/api-reference/#get-agentshandle).
+
+**Write the agent's name as `release-bot@auth.example.com` wherever it leaves the realm.** A
+handle is unique in its realm alone, and anybody can run a QAuth with an agent of the same
+handle. The host says which one you mean.
+
+**Check both directions.** Put the address of the page into the profile of the agent's
+identity on the other platform, such as the homepage of a GitHub App. Then a reader sees that
+the platform identity claims the agent, and that the agent's page claims the platform
+identity. One link alone proves nothing: anybody can link to a page.
+
+**The page proves who owns the agent, and nothing of what the agent did.** A commit, a
+message or an action that names the agent is the word of whoever wrote it. QAuth has not
+checked the names and the description on the page either: they are what was entered.
+
+The page shows no session, token, scope, client or model, and no id or address of the owner.
+An owner whose profile has no name is shown as "a verified account of this issuer".
+
+The owner decides whether there is a page, with the agent's
+[`profileVisibility`](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). It is
+`public` unless they say otherwise. A `private` agent is answered as one that does not exist.
+After a change to `private`, a cache may show the page for one more minute.
+
 ### `is_agent` is self-asserted and untrusted
 
 `is_agent` is **client-controlled input** — the client sets it in its own DCR

@@ -4835,6 +4835,22 @@ no new grant, and with the switch off, its default, both answer `404`.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
 
+### An agent has a public page
+
+With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths to anybody,
+`/agents/{handle}` and `/agents/{handle}/avatar.png`
+([#1666](https://github.com/qauth-labs/qauth/issues/1666),
+[what they show](/integrate/agent-authorization/#the-public-page-of-an-agent)). There is no
+migration and no new grant, and with the switch off, its default, both answer `404`.
+
+- **The agents your people have already are public, unless their owner said otherwise.**
+  Such an agent gets its page when this release starts, and the page shows the name in its
+  owner's profile. To keep one private, its owner sets `profileVisibility` to `private`
+  through the [account API](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). The
+  previous release takes that change too, so tell them before you upgrade.
+- **A reverse proxy that sends paths to each role by a list needs `/agents/`** for the `api`
+  role. One that sends every other path there, as the reference proxy does, needs nothing.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

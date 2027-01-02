@@ -279,7 +279,9 @@ Route browser paths (`/oauth/authorize`, `/ui/*`, the Interaction API, and
 everything under `/auth/`) to the `web` nodes and every other
 path to the others at the reverse proxy. The pages' stylesheet and fonts, under
 `/assets/ui/`, are `api`'s too, like the discovery documents: they are not
-browser paths, and the pages on the `web` nodes link them.
+browser paths, and the pages on the `web` nodes link them. So are the
+[public pages of agents](/integrate/agent-authorization/#the-public-page-of-an-agent),
+under `/agents/`: the database user of `web` may not read all they show.
 
 ### Settings of a process without the signer
 

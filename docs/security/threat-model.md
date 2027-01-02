@@ -105,6 +105,7 @@ Every HTTP route takes untrusted input. The routes live in
 | Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                       |
 | Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account, and for their agents while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                                            |
 | Authority Tree API  | `/agent/v1-rc.0/*`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                                     |
+| Agent profiles      | `GET /agents/:handle`, `GET /agents/:handle/avatar.png`: anyone, for the agents whose owners keep them public, while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                     |
 | Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
 | Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
 | SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                |
@@ -188,7 +189,7 @@ bring it or the risk that stays. Start a review of the tree there.
 
 The server's half is on `main`: the tokens, the ledger that has a row for each of
 them, starting an agent, introspection, the three ways to end one, and the agents
-that a person owns. The rest is not: the broker that will hold the keys on a
+that a person owns, with their public pages. The rest is not: the broker that will hold the keys on a
 developer's machine, the credential service, the reports of what agents did, remote
 approval, and a tree that is rooted in an agent a person owns. Nothing here promises
 anything about those.
@@ -241,6 +242,7 @@ answered as one that does not exist.
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |
 | `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
 | `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
+| `GET /agents/{handle}`, `GET /agents/{handle}/avatar.png`                                                 | Anyone, with no sign-in                                                 |
 
 `apps/docs-checks` holds the table to the API document: it fails on a route of the
 tree that is not in it. Input that enters elsewhere is added to the list below by hand.
@@ -304,6 +306,9 @@ With the switch on, a break of any of these is a finding too:
   it from a request.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
+- The public page of an agent shows no session, token, scope, client or model, and no id
+  or address of its owner. An agent whose owner made it private is answered as a handle
+  that no agent of the realm has, on the page, as JSON and at its picture.
 - While the switch is off, the token and introspection endpoints answer as they did
   before the tree was built, but for the tokens that an earlier tree left.
 
@@ -327,6 +332,8 @@ These limits are known, and a report of one is not a finding:
   refuse it. `resource-guard` does not read them.
 - Userinfo takes a token of an ended tree until the denylist has it, and one that has
   lost its row in the ledger.
+- The names on the public page of an agent are what was entered. An owner can call
+  themselves or the agent what they like, and the page says that nobody checked it.
 - What another authorization server gave for an ID-JAG of a tree goes on after the end
   of that tree.
 - An approval that gave no refresh token has no grant that could end. Its tree goes

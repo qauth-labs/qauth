@@ -314,7 +314,7 @@ describe('the Authority Tree in the threat model', () => {
     for (const path of [
       '/account/v1-rc.1/agent-approvals',
       '/agent/v1-rc.0/actions',
-      '/agents/{handle}',
+      '/agent-approvals/{approvalId}',
     ])
       expect(problemsWith({ maximal: withRoute('get', path) })).toEqual([
         `GET ${path} is served only while a switch is on, and is not named`,

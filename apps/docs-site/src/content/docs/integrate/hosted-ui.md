@@ -779,6 +779,7 @@ browser is between two origins, or where no interaction is left to read.
 | `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                          |
 | `GET /device/status`                                        | The end of a device's code entry                                                                                                |
 | `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment                                                                                |
+| `GET /agents/{handle}`                                      | [The public page of an agent](/integrate/agent-authorization/#the-public-page-of-an-agent), which is part of no sign-in         |
 
 The status pages, the upstream error page and the refusals give way to the
 ceremony app's error page when the realm names one.
