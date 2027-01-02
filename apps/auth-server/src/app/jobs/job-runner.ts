@@ -85,9 +85,9 @@ export interface JobSpec {
    */
   readonly timeoutMs?: number;
   /**
-   * Log the start and the end of a run at `debug`, not at `info`: for a job that
-   * runs so often that the two lines would drown the log. A run that fails or is
-   * stopped is logged as any other.
+   * Log the start and the end of a run, and one that is skipped, at `debug`: for a
+   * job that runs so often that the lines would drown the log. A run that fails or
+   * is stopped is logged as any other.
    */
   readonly quiet?: boolean;
   /** One run. It must be safe to repeat. */
@@ -426,7 +426,7 @@ export class JobRunner {
     this.schedule(job, slotStart);
 
     if (this.busy.has(job.name)) {
-      this.log.warn(
+      this.log[job.quiet === true ? 'debug' : 'warn'](
         { job: job.name },
         'job run skipped: its previous run on this node has not ended'
       );
@@ -475,7 +475,7 @@ export class JobRunner {
         // timer fired late or the lock took long to take, would run the slot
         // a second time. It leaves the slot to the next interval instead.
         if (this.clock.now() >= holdUntil) {
-          log.warn(
+          log[job.quiet === true ? 'debug' : 'warn'](
             'job run skipped: the lock was taken after its slot had closed'
           );
           return;
