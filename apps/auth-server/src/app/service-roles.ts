@@ -231,6 +231,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<
       'realmSessionRevocations',
       // Whether an account an admin deletes owns an agent (#1664).
       'agents',
+      // How many agents a change of a client ends (#1725), and the trees that end
+      // with a consent an admin withdraws (#1736): two functions of the database.
+      'agentTokenLedger',
     ],
   },
   signer: {

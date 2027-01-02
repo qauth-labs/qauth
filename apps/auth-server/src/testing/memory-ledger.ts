@@ -31,6 +31,7 @@ export interface MemoryLedger {
     | 'endTreesOf'
     | 'describeEnd'
     | 'listRevoked'
+    | 'listUnannounced'
     | 'pageTrees'
     | 'findTree'
     | 'pageNodes'
@@ -318,6 +319,8 @@ export function memoryLedger(
               .map((row) => row.nodeId)
           ).size
         ),
+      // It keeps no record of an end, so there is never one to tell of.
+      listUnannounced: () => Promise.resolve([]),
       endTree: (ending, tx) => answer('end tree', tx, end(ending)),
       endTreesOf: ({ userId, at, ...ending }, tx) => {
         const { realmId, endedBy } = ending;

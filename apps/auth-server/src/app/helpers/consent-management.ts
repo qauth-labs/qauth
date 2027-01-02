@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
 import { isAdminActChain } from './admin-act-chain';
-import { denylistTree, TREE_END_TRANSACTION } from './agent-tree-end';
+import { settleTree, TREE_END_TRANSACTION } from './agent-tree-end';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -195,7 +195,7 @@ export async function revokeConsentForUser(
     const treeIds = await fastify.db.transaction(revoke, TREE_END_TRANSACTION);
     if (!isAdminActChain(options.act))
       for (const treeId of treeIds)
-        await denylistTree(fastify, { realmId, treeId });
+        await settleTree(fastify, { realmId, treeId });
   } else {
     await revoke(options.tx);
   }

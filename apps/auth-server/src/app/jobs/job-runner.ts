@@ -84,6 +84,12 @@ export interface JobSpec {
    * to `intervalMs` or {@link DEFAULT_JOB_TIMEOUT_MS}, whichever is shorter.
    */
   readonly timeoutMs?: number;
+  /**
+   * Log the start and the end of a run at `debug`, not at `info`: for a job that
+   * runs so often that the two lines would drown the log. A run that fails or is
+   * stopped is logged as any other.
+   */
+  readonly quiet?: boolean;
   /** One run. It must be safe to repeat. */
   readonly run: (context: JobContext) => Promise<void>;
 }
@@ -170,6 +176,7 @@ export function defineJob(spec: JobSpec): JobDefinition {
     role: spec.role,
     intervalMs: spec.intervalMs,
     timeoutMs,
+    ...(spec.quiet === undefined ? {} : { quiet: spec.quiet }),
     run: spec.run,
   });
 }
@@ -503,7 +510,8 @@ export class JobRunner {
   ): Promise<{ settled: Promise<void> }> {
     const controller = new AbortController();
     const startedAt = this.clock.now();
-    log.info('job run started');
+    const level = job.quiet === true ? 'debug' : 'info';
+    log[level]('job run started');
 
     const settled = Promise.resolve()
       .then(() =>
@@ -537,7 +545,7 @@ export class JobRunner {
 
     switch (outcome.kind) {
       case 'success':
-        log.info({ durationMs }, 'job run finished');
+        log[level]({ durationMs }, 'job run finished');
         this.count(job, 'success');
         break;
       case 'failure':
