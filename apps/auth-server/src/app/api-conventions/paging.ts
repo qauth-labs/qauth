@@ -32,19 +32,27 @@ export const PAGE_CURSOR_MAX_LENGTH = 512;
  * `/limit`) rather than being clamped, so a client never mistakes a short page
  * for the end of the list. The default is a `.prefault()`: Zod leaves a
  * `.default()` set on a preprocessed schema out of the input JSON Schema.
+ *
+ * @param defaultLimit - for a page that holds another number of items by
+ *   itself; a list among them is named in `LIST_DEFAULT_LIMITS`
+ *   (`openapi-conventions.ts`)
  */
-export const pageQuerySchema = z.object({
-  limit: z
-    .preprocess(
-      (value) =>
-        typeof value === 'string' && /^\d+$/.test(value)
-          ? Number(value)
-          : value,
-      z.number().int().min(1).max(PAGE_LIMIT_MAX)
-    )
-    .prefault(PAGE_LIMIT_DEFAULT),
-  cursor: z.string().min(1).max(PAGE_CURSOR_MAX_LENGTH).optional(),
-});
+export const pageQueryOf = (defaultLimit: number) =>
+  z.object({
+    limit: z
+      .preprocess(
+        (value) =>
+          typeof value === 'string' && /^\d+$/.test(value)
+            ? Number(value)
+            : value,
+        z.number().int().min(1).max(PAGE_LIMIT_MAX)
+      )
+      .prefault(defaultLimit),
+    cursor: z.string().min(1).max(PAGE_CURSOR_MAX_LENGTH).optional(),
+  });
+
+/** {@link pageQueryOf} with {@link PAGE_LIMIT_DEFAULT}: every list's, but for the few that say otherwise. */
+export const pageQuerySchema = pageQueryOf(PAGE_LIMIT_DEFAULT);
 
 export type PageQuery = z.infer<typeof pageQuerySchema>;
 

@@ -11,7 +11,8 @@
 > Decision 4 at the endpoints that exist (#1673). The walk of Decision 1 is built too
 > (ADR-014 §6, #1702), but no end of a refresh family calls it yet (#1711). _Amended
 > 2027-01-02:_ a node's routes of Decision 3 are built, with Decision 4 at them and the
-> limits of Decision 6 (#1712). Nothing else has shipped.
+> limits of Decision 6 (#1712), and so are the owner's session routes of Decision 3
+> (#1713). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
@@ -351,6 +352,10 @@ it. A 429 mints, grants and revokes nothing.**
   from one address shares them. No existing limit is raised for agents.
 - _Amended 2027-01-02 (#1712):_ each of a node's two routes takes 60 requests a minute
   from an address, whoever sends them, and 30 from the nodes of one client in one tree.
+- _Amended 2027-01-02 (#1713):_ the owner's five routes name none of their own. They
+  count with the other calls of the person's sign-in at the account API, 100 an hour by
+  default, and never by address alone. So an owner who used them up waits, or signs in
+  anew, to end one session; revoke-all (#1727) stays exempt.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.

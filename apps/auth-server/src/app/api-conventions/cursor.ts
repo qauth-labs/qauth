@@ -9,7 +9,8 @@ import type { Page } from './paging';
  * Each list reads its rows by keyset: newest first, by a time and then the row
  * id, so rows added between two calls never shift a page. The cursor holds the
  * time and id of the last row of a page, and the name of the list that issued
- * it, as base64url JSON. It is opaque to the caller: the API conventions page
+ * it, as base64url JSON, and its rank in a list that orders by one before the
+ * time. It is opaque to the caller: the API conventions page
  * promises nothing about its form. It is not signed, because it grants
  * nothing: every list filters on its owner first, so a cursor the caller built
  * only picks where in the caller's own list the page starts.
@@ -20,6 +21,8 @@ import type { Page } from './paging';
 
 /** Where a page ends: the time (epoch milliseconds) and id of its last row. */
 export interface PagePosition {
+  /** What the list orders by before the time, in a list that does. */
+  readonly rank?: number;
   readonly at: number;
   readonly id: string;
 }
@@ -27,6 +30,8 @@ export interface PagePosition {
 const cursorSchema = z.strictObject({
   /** The list that issued the cursor. */
   l: z.string(),
+  /** The rank of the last row, in a list that has one. */
+  r: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   /** The time of the last row, epoch milliseconds. */
   t: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   /** The id of the last row. */
@@ -36,7 +41,13 @@ const cursorSchema = z.strictObject({
 /** The cursor of the page after the row at `position`, for the list `list`. */
 export function encodeCursor(list: string, position: PagePosition): string {
   return Buffer.from(
-    JSON.stringify({ l: list, t: position.at, i: position.id }),
+    // An absent rank is left out.
+    JSON.stringify({
+      l: list,
+      r: position.rank,
+      t: position.at,
+      i: position.id,
+    }),
     'utf8'
   ).toString('base64url');
 }
@@ -56,7 +67,8 @@ export function decodeCursor(list: string, cursor: string): PagePosition {
   }
   const result = cursorSchema.safeParse(parsed);
   if (!result.success || result.data.l !== list) throw new InvalidCursorError();
-  return { at: result.data.t, id: result.data.i };
+  const { r: rank, t: at, i: id } = result.data;
+  return { ...(rank === undefined ? {} : { rank }), at, id };
 }
 
 /**

@@ -682,4 +682,56 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
       expect(row.actor_realm_id).toBe(realm.id);
     }
   });
+
+  describe('with AUTHORITY_TREE_ENABLED=true (#1713)', () => {
+    let withoutTree: BootedAuthServer | undefined;
+
+    beforeAll(async () => {
+      if (!dockerUp || !infra || !jwt) return;
+      withoutTree = booted;
+      booted = await bootAuthServer(
+        {
+          ...baseEnvironment(infra, jwt),
+          ...ADMIN_LISTENER_ENVIRONMENT,
+          DPOP_ENABLED: 'true',
+          AUTHORITY_TREE_ENABLED: 'true',
+          // Two nodes of one deployment differ only while a change is rolled out.
+          CONFIG_DIGEST_ROLLOUT: 'true',
+        },
+        { adminListener: fixtureAdminApi, routes: fixtureAccountRoutes }
+      );
+    }, 240_000);
+
+    afterAll(async () => {
+      if (withoutTree === undefined) return;
+      await booted?.close();
+      booted = withoutTree;
+      delete process.env['AUTHORITY_TREE_ENABLED'];
+    });
+
+    it('is refused on each route of the person’s agent sessions, which are no admin’s', async () => {
+      const { accessToken } = await actChainToken({
+        scopes: [ACCOUNT_READ, ACCOUNT_WRITE],
+      });
+      // The same token is taken where an admin may act for the person.
+      expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(
+        200
+      );
+      const id = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
+      const sessions = '/account/v1-rc.1/agent-sessions';
+      for (const [method, path] of [
+        ['GET', sessions],
+        ['GET', `${sessions}/${id}`],
+        ['GET', `${sessions}/${id}/nodes/${id}/tokens`],
+        ['POST', `${sessions}/${id}/revoke`],
+        ['POST', `/account/v1-rc.1/agent-tokens/${id}/revoke`],
+      ] as const) {
+        const response = await accountCall(method, path, accessToken);
+        expect(response.statusCode, `${method} ${path}`).toBe(403);
+        expect(response.json()).toMatchObject({
+          code: 'delegated_token_refused',
+        });
+      }
+    });
+  });
 });

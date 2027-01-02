@@ -217,6 +217,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default, nothing changes.
   [End an agent and everything it started](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
   has the details.
+- **A person sees the agent sessions that act for them, and ends one** ([#1713],
+  ADR-014 §2, §6, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on, the account API
+  serves `/account/v1-rc.1/agent-sessions`: the list, the live ones first; one session with
+  its nodes, what each may do and its newest tokens; and every token of a node. Two calls
+  end something: a whole session, or the node of a token with every node below it. The
+  answer says how many nodes ended and when the last of their tokens expires. None of the
+  five asks for a fresh sign-in, and none takes a token of an agent or an admin's act-chain
+  token. An end records the new event `user.agent_session_ended`, with the number of nodes
+  and no token's id. When a session has ended and Redis takes no entry of the denylist, the
+  answer is `503` with `Retry-After`. The five operations are `experimental`, and while the
+  switch is off, its default, they answer as a path that does not exist. Migration 0154 adds
+  three indexes to the ledger and drops one
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-persons-agent-sessions-in-the-account-api)).
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11631,6 +11644,7 @@ It adds migrations 0068 and 0069.
 [#1710]: https://github.com/qauth-labs/qauth/issues/1710
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
+[#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

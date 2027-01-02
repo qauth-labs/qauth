@@ -4759,6 +4759,21 @@ Without them `agent-ledger-purge` fails with `permission denied` each hour once 
 to that table, and, with the switch on, revoking a token of a tree is answered
 `500 server_error` and ends nothing.
 
+### A person's agent sessions in the account API
+
+With `AUTHORITY_TREE_ENABLED` on, the account API lists the agent sessions that act for a
+person and ends one, or a part of it
+([#1713](https://github.com/qauth-labs/qauth/issues/1713),
+[the operations](/integrate/api-reference/#get-accountv1-rc1agent-sessions)). With the
+switch off, its default, the five paths do not exist. No role needs a new grant.
+
+Migration 0154 adds three indexes to `agent_token_ledger` and drops
+`idx_agent_token_ledger_tree_id`, which one of them replaces. Building them reads that table
+three times, and the mints of a tree wait meanwhile. The previous release keeps running on
+the new schema.
+
+A new event, `user.agent_session_ended`, says that a person ended a session.
+
 ### An agent ends another by its name
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,

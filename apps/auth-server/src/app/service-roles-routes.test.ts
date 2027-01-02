@@ -265,6 +265,12 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'PATCH /account/v1-rc.1/agents/:agentId',
   'POST /account/v1-rc.1/agents/:agentId/deactivate',
   'POST /account/v1-rc.1/agents/:agentId/reactivate',
+  // The sessions of agents that act for a person, and their end (#1713), likewise.
+  'GET /account/v1-rc.1/agent-sessions',
+  'GET /account/v1-rc.1/agent-sessions/:treeId',
+  'GET /account/v1-rc.1/agent-sessions/:treeId/nodes/:nodeId/tokens',
+  'POST /account/v1-rc.1/agent-sessions/:treeId/revoke',
+  'POST /account/v1-rc.1/agent-tokens/:jti/revoke',
   // What a node of a tree ends in it (#1712), while the Authority Tree is on.
   'POST /agent/v1-rc.0/tokens/:jti/revoke',
   'POST /agent/v1-rc.0/sessions/:tree_id/revoke',

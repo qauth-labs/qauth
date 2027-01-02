@@ -55,6 +55,7 @@ const NON_TYPE_KEYWORDS = new Set([
   'readOnly',
   'x-qauth-display',
   'x-qauth-declared',
+  'x-qauth-not-for-logs',
 ]);
 
 /** The keywords a rule of an object (`allOf` member) may use: conditions, with no type of their own. */
@@ -174,10 +175,13 @@ export function typeOf(schema: Schema, at: string): string {
   if ('const' in schema) return literal(schema['const']);
   if (Array.isArray(schema['enum']))
     return schema['enum'].map(literal).join(' | ');
-  if (Array.isArray(schema['x-extensible-enum'])) {
-    return `${schema['x-extensible-enum'].map(literal).join(' | ')} | (string & {})`;
-  }
   const type = schema['type'];
+  if (Array.isArray(schema['x-extensible-enum'])) {
+    const values = `${schema['x-extensible-enum'].map(literal).join(' | ')} | (string & {})`;
+    return Array.isArray(type) && type.includes('null')
+      ? `${values} | null`
+      : values;
+  }
   if (Array.isArray(type)) {
     if (
       type.length !== 2 ||

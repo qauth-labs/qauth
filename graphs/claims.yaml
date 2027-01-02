@@ -361,6 +361,15 @@ claims:
       { flows: [authority-tree.change-agent] }
     POST /account/v1-rc.1/agents/{agentId}/deactivate: { resource: Agent }
     POST /account/v1-rc.1/agents/{agentId}/reactivate: { resource: Agent }
+    # The sessions of agents that act for a person, under the same switch. The three reads have no steps.
+    GET /account/v1-rc.1/agent-sessions: { resource: AgentTokenLedger }
+    GET /account/v1-rc.1/agent-sessions/{treeId}: { resource: AgentTokenLedger }
+    GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens:
+      { resource: AgentTokenLedger }
+    POST /account/v1-rc.1/agent-sessions/{treeId}/revoke:
+      { flows: [authority-tree.end-agent-session] }
+    POST /account/v1-rc.1/agent-tokens/{jti}/revoke:
+      { flows: [authority-tree.end-agent-session] }
     GET /account/v1-rc.1/text-overrides: { flows: [account.console-texts] }
 
     # The developer API.

@@ -202,6 +202,12 @@ describe('the copies of the Interaction API contract', () => {
     );
     expect(account.DISPLAY_SOURCES).toEqual(interactionKit.DISPLAY_SOURCES);
     expect(account.NEVER).toEqual(interactionKit.NEVER);
+    expect(account.VERBATIM_TEXT_PATTERN).toBe(
+      interactionKit.VERBATIM_TEXT_PATTERN
+    );
+    expect(account.VERBATIM_TOKEN_PATTERN).toBe(
+      interactionKit.VERBATIM_TOKEN_PATTERN
+    );
     expect(account.MESSAGE_TAGS).toEqual(interactionKit.MESSAGE_TAGS);
     expect(account.MESSAGE_TEXT_PATTERN).toBe(
       interactionKit.MESSAGE_TEXT_PATTERN
@@ -216,6 +222,11 @@ describe('the copies of the Interaction API contract', () => {
         'displayText',
         account.displayText('realm', 64, 'd'),
         interactionKit.displayText('realm', 64, 'd'),
+      ],
+      [
+        'verbatim',
+        account.verbatim('^[a-z]+$', 64, 'd'),
+        interactionKit.verbatim('^[a-z]+$', 64, 'd'),
       ],
       ['dateTime', account.dateTime('d'), interactionKit.dateTime('d')],
       [
