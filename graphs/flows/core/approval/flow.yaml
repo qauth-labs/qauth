@@ -276,16 +276,16 @@ initial: idle
 states:
   idle:
     title: Wait for the approval link, or a browser at the status page
-    source: apps/auth-server/src/app/routes/approvals.ts:42
+    source: apps/auth-server/src/app/routes/approvals.ts:59
     on:
       START:
         target: readingSession
         say: 'the person opens the approval URL: GET /approvals/{realmId}/{approvalId}'
-        source: apps/auth-server/src/app/routes/approvals.ts:132
+        source: apps/auth-server/src/app/routes/approvals.ts:150
       STATUS:
         target: readingStatus
         say: 'GET /approvals/status arrives'
-        source: apps/auth-server/src/app/routes/approvals.ts:109
+        source: apps/auth-server/src/app/routes/approvals.ts:126
 
   readingSession:
     title: Read the browser's session of the realm
@@ -429,7 +429,7 @@ states:
   atCeremonyPage:
     title: Send the browser to the ceremony page of the step
     description: The redirect carries the interaction id and nothing else, and no Referer leaves it.
-    source: apps/auth-server/src/app/routes/approvals.ts:71
+    source: apps/auth-server/src/app/routes/approvals.ts:88
     response:
       status: 303
       headers:

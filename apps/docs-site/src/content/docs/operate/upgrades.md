@@ -4967,8 +4967,8 @@ passkey approval of one operation on their account, and the person answers it on
 QAuth's own
 ([#1665](https://github.com/qauth-labs/qauth/issues/1665),
 [the operations](/integrate/api-reference/#post-accountv1-rc1approvals)). No operation asks
-for one yet. With the switch off, its default, the three paths of the API do not exist, and
-the page's path answers as an admin approval link that cannot be used.
+for one yet. With the switch off, its default, neither the operations nor the page exist:
+their paths answer `404`, as any other that no route serves.
 
 Migration 0160 adds the empty table `account_approvals` and three functions for the page. It
 rewrites no row. Its foreign keys make writes to `realms` and `users` wait until the migration

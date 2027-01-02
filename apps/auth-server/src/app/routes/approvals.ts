@@ -16,6 +16,7 @@ import {
   realmRateLimitKey,
   resolveRealmRateLimitMax,
 } from '../helpers/realm-rate-limit';
+import { answerRouteNotFound } from '../helpers/request-bounds';
 
 /**
  * GET /approvals/{realmId}/{approvalId} and GET /approvals/status (#617;
@@ -38,6 +39,22 @@ import {
  * endpoint's, per client address and realm, with its environment-aware cap
  * (ADR-008 §5).
  */
+
+/**
+ * `onRequest` of an admin's approval link. While `AUTHORITY_TREE_ENABLED` is off,
+ * `/approvals/account/{approvalId}` has no route of its own and matches this one. No
+ * realm has the id `account`, so it answers as a path no route serves, as every
+ * experimental operation does on a default deployment (ADR-018 §5).
+ */
+async function hideAccountApprovals(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<FastifyReply | undefined> {
+  const { realmId } = request.params as { readonly realmId?: string };
+  return realmId === 'account'
+    ? answerRouteNotFound(request, reply)
+    : undefined;
+}
 
 export default async function (fastify: FastifyInstance) {
   const config = {
@@ -126,6 +143,7 @@ export default async function (fastify: FastifyInstance) {
           approvalId: z.string().max(64),
         }),
       },
+      onRequest: hideAccountApprovals,
       attachValidation: true,
       config,
     },
