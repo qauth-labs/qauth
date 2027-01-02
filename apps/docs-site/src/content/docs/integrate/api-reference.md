@@ -529,9 +529,10 @@ QAuth's ledger has it revoked, or has no record of it.
 
 While the switch is on, an agent that sends `Authorization: DPoP` or a `DPoP` header asks
 as one agent of a tree, and no longer as its type. When it does not prove itself, the
-answer is `401` with a `DPoP` challenge: `invalid_token` for its access token,
-`invalid_dpop_proof` for its proof, or `invalid_client` for a client that is no agent type.
-From every other client the two headers are ignored.
+answer is `401` with a `DPoP` challenge: `invalid_token` for its access token, or
+`invalid_dpop_proof` for its proof. An agent without a mode is answered `401`
+`invalid_client`, with no challenge. From a client that is no agent the two headers are
+ignored.
 
 ### UserInfo response (`GET|POST /oauth/userinfo`, `200 OK`)
 
