@@ -11,6 +11,9 @@ import { inject } from 'vitest';
  * suite signs up one account a run, in its global setup, and every test signs
  * in with that one. A test that needs a state of its own takes it from a new
  * browser, a new client or a new interaction, never from a new account.
+ *
+ * The project `authority-tree` has a second one ({@link ownerAccount}), for the calls
+ * that end everything an account's agents hold.
  */
 
 export interface WireUser {
@@ -26,6 +29,8 @@ export type ProvidedAccount =
 declare module 'vitest' {
   export interface ProvidedContext {
     wireAccount: ProvidedAccount;
+    /** The second account of the project `authority-tree`; no other project has one. */
+    wireOwner?: WireUser;
   }
 }
 
@@ -60,4 +65,19 @@ export function signInAccount(): WireUser {
     );
   }
   return provided.user;
+}
+
+/**
+ * The account of the project `authority-tree` whose agents, sessions and consents a
+ * test may end all at once. Such a call ends the trees and the codes of every test that
+ * runs at the same time under the same account, so one test file has this account to
+ * itself.
+ *
+ * @throws in a project whose global setup signs up no second account
+ */
+export function ownerAccount(): WireUser {
+  const owner = inject('wireOwner');
+  if (owner === undefined)
+    throw new Error('only the project authority-tree has a second account');
+  return owner;
 }
