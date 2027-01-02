@@ -270,7 +270,7 @@ describe('realm policies at boot on the auth server (#516)', () => {
         is_service_account: false,
         // Migration 0138: no admin changed this account's address.
         claimed_at: null,
-        // Migration 0156 (#1727): its person never ended every agent session at once.
+        // Migration 0157 (#1727): its person never ended every agent session at once.
         agent_sessions_revoked_at: null,
       }))
     );

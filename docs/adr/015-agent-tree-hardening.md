@@ -15,7 +15,8 @@
 > (Decisions 1 and 6, Question 12; #1727), what sign-out ends at the edge of a tree
 > (Decision 1, Question 1; #1726), and Decision 1 for a refresh family that
 > is revoked (#1711), and not yet for a client or an account that is deleted, whose
-> refresh tokens a foreign key deletes. Nothing else has shipped.
+> refresh tokens a foreign key deletes, and the repeated refresh of Decision 2 (#1729).
+> Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
@@ -228,6 +229,25 @@ renewal ends a node instead of narrowing it.**
   most 60 seconds ago is taken once more, under the same key and only while its
   successor was never used (#1729). It is not a replay. Without this, a lost
   answer would end the tree as theft.
+- _Amended 2027-01-02 (#1729):_ The repeat is built. What the record left open:
+  - It is a refresh of the live token that replaced the presented one, with every
+    check, the scopes and the resources of that. The 60 seconds count from the first
+    rotation, however often it is repeated, to when the request came.
+  - "Never used" is what QAuth knows: the live refresh token was not rotated, and
+    no token was made from the access token it came with. A call of a resource with
+    that access token is not seen.
+  - The same key is the one the first request proved, whether the refresh token is
+    bound to it or not. A request without a proof never repeats one.
+  - The unused access token is revoked by itself, with the reason `refresh_repeated`.
+    ADR-014 §6's walk does not run: the token is of the root's node, so it would end
+    the tree. That reason ends no node, and no read takes it for one.
+  - A rotation stores the `jti` of its access token beside the new refresh token
+    (migration 0156), since two rotations may be of one second and the ledger alone
+    cannot say which row is whose. One by an earlier release stores none, and its
+    repeat is a replay.
+  - A request that loses the race for the token is judged by the same rule. So a first
+    request that is still under way when its repeat was answered is a repeat too, or a
+    replay once that answer was used. A client sends one request at a time.
 - **Cap.** _Amended 2026-12-31:_ The admin API, the realm-file import and the
   seed command write `max_agent_mode` and `is_agent`
   (`admin/clients/fields.ts`; `applyPlan`, `admin/imports/apply.ts`;

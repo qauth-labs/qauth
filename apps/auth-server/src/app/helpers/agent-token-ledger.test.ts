@@ -16,6 +16,7 @@ import {
   assertTreeTakes,
   isNarrow,
   recordTreeToken,
+  RefreshUsedError,
   SpawnRefusedError,
   TreeEndedError,
   type TreeMint,
@@ -251,6 +252,57 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
       expect(asked.slice(1)).toEqual(['lock root', 'insert refresh']);
     }
   );
+
+  describe('for a repeated refresh (ADR-015 Decision 2, #1729)', () => {
+    it('revokes the one token it replaces under the lock of the root, and the node and its tree go on', async () => {
+      const { mint, asked, rows, from } = setup();
+      const root = await mint({ kind: 'root' }, { proofKey: KEY });
+      const older = await mint({ kind: 'refresh' }, { proofKey: KEY });
+      const lost = await mint({ kind: 'refresh' }, { proofKey: KEY });
+      asked.length = 0;
+
+      const again = await mint(
+        { kind: 'refresh', replaces: lost.jti },
+        { proofKey: KEY }
+      );
+
+      expect(asked).toEqual([
+        'lock root',
+        'revoke unused refresh',
+        'insert refresh',
+      ]);
+      expect(again).toMatchObject({ nodeId: root.nodeId, revokedAt: null });
+      expect(lost).toMatchObject({
+        revokedAt: Date.now(),
+        revokedBy: 'system',
+        revokeReason: 'refresh_repeated',
+      });
+      expect(rows.filter((row) => row.revokedAt !== null)).toEqual([lost]);
+      // What the other tokens of the node make is as before, and it makes nothing.
+      for (const parent of [root, older, again])
+        await mint(from(parent), { proofKey: KEY });
+      await expect(mint(from(lost), { proofKey: KEY })).rejects.toThrow(
+        TreeEndedError
+      );
+    });
+
+    it('writes nothing when a token was made from the one it would replace, or it is replaced already', async () => {
+      const { mint, rows, from } = setup();
+      await mint({ kind: 'root' }, { proofKey: KEY });
+      const used = await mint({ kind: 'refresh' }, { proofKey: KEY });
+      await mint(from(used), { proofKey: OTHER_KEY });
+      const lost = await mint({ kind: 'refresh' }, { proofKey: KEY });
+      await mint({ kind: 'refresh', replaces: lost.jti }, { proofKey: KEY });
+      const before = rows.map((row) => ({ ...row }));
+
+      for (const { jti } of [used, lost])
+        await expect(
+          mint({ kind: 'refresh', replaces: jti }, { proofKey: KEY })
+        ).rejects.toThrow(RefreshUsedError);
+
+      expect(rows).toEqual(before);
+    });
+  });
 
   it("locks the root, then the parent, and copies the root's agent", async () => {
     const { rows, asked, mint, from } = setup();

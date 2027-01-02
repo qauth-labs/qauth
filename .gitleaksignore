@@ -137,6 +137,12 @@ libs/shared/account-contract/src/lib/operations.ts:generic-api-key:124
 libs/shared/account-contract/src/lib/operations.ts:generic-api-key:274
 apps/docs-site/public/account/v1-rc.1/openapi.json:generic-api-key:10466
 
+# The made-up `jti` that the token endpoint's unit test first gave its stub of a
+# signed access token (#1729). A `jti` names a token and cannot be used as one,
+# and no server issued it. The test makes one at run time now, so the line is
+# only in the commit that added it.
+apps/auth-server/src/app/routes/oauth/token.test.ts:generic-api-key:274
+
 # The reformat at 80 columns (#1561) adds these lines again, wrapped; each value
 # was in the file before it. A listed line cannot carry `gitleaks:allow`, for
 # the commit of a reformat holds nothing but the formatter's output.

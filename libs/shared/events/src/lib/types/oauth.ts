@@ -331,6 +331,31 @@ export const tokenIssued = defineEventType({
   }),
 });
 
+export const tokenRefreshRepeated = defineEventType({
+  name: 'token.refresh_repeated',
+  version: 1,
+  rc: 0,
+  title: 'Refresh repeated',
+  description:
+    'An AI agent sent a refresh token of an Authority Tree once more within a minute of its rotation, under the same DPoP key, and nobody had used the answer of the first request (ADR-015 Decision 2). QAuth replaced that answer: the tokens in it stopped working, and the tree goes on. Emitted beside the `token.issued` of the new tokens. Many of them from one agent mean that answers get lost on their way to it.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.4.1',
+  subject: 'user',
+  data: z.strictObject({
+    refreshFamilyId: recordId(
+      'The refresh family of the token. Every rotation and repeat keeps it.'
+    ),
+    secondsSinceRotation: z
+      .int()
+      .min(0)
+      .max(60)
+      .describe(
+        'How many seconds ago the token was first rotated, whatever repeats came between.'
+      ),
+  }),
+});
+
 export const tokenRequestFailed = defineEventType({
   name: 'token.request_failed',
   version: 1,
@@ -370,7 +395,7 @@ export const tokenFamilyRevoked = defineEventType({
   rc: 0,
   title: 'Refresh tokens revoked after a replay',
   description:
-    'A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.',
+    'A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked, but for the repeat of a refresh that `token.refresh_repeated` records. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.',
   category: 'user',
   severity: 'critical',
   since: FIRST_RELEASE,
@@ -881,6 +906,7 @@ export const OAUTH_EVENT_TYPES = [
   consentDenied,
   consentRevoked,
   tokenIssued,
+  tokenRefreshRepeated,
   tokenRequestFailed,
   tokenFamilyRevoked,
   tokenRevoked,
