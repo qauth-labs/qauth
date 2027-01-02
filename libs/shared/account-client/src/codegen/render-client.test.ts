@@ -105,6 +105,8 @@ describe('the generator', () => {
       ).replace(/\s+/g, ' ')
     ).toBe('{ [key: string]: string | null; }');
     expect(typeOf({ not: {}, description: 'Never sent.' }, 'x')).toBe('never');
+    expect(typeOf({ description: 'Any JSON value.' }, 'x')).toBe('unknown');
+    expect(() => typeOf({}, 'x')).toThrow('cannot type');
   });
 
   it('refuses what it cannot type, instead of widening it to unknown', () => {

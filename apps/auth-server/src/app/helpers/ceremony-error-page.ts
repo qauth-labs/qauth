@@ -66,8 +66,16 @@ export interface ErrorPageFacts {
     | 'refused'
     | 'signed_in'
     | 'closed';
-  /** What a refused authorization request was refused for (#708). */
-  readonly reason?: AuthorizationRefusalReason;
+  /**
+   * What a refused authorization request was refused for (#708), or the approval
+   * of a person's own account operation (#1665).
+   */
+  readonly reason?:
+    | AuthorizationRefusalReason
+    | 'account_not_verified'
+    | 'passkey_required';
+  /** With an approval's ending (#1665): the operation is one on the person's own account. */
+  readonly operationOf?: 'account';
 }
 
 /**
@@ -93,6 +101,8 @@ export function ceremonyErrorPageUrl(
     query.set('signed_in', String(facts.signedIn));
   if (facts.result !== undefined) query.set('result', facts.result);
   if (facts.reason !== undefined) query.set('reason', facts.reason);
+  if (facts.operationOf !== undefined)
+    query.set('operation_of', facts.operationOf);
   return buildRealmUrl(requestRealm(request), `${path}?${query.toString()}`);
 }
 

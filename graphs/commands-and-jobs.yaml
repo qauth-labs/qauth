@@ -9,6 +9,10 @@
 #   adds one fails `graphs:claims`.
 
 jobs: # SERVER_JOBS, apps/auth-server/src/app/jobs
+  account-approval-sweep:
+    noGraph: >-
+      closes the approvals of account operations past their time, which are refused from that moment without it, and
+      deletes those that expired 30 days ago
   agent-denylist-repair:
     noGraph: >-
       one write, in pages, that puts the revoked tokens of an Authority Tree on the denylist again;

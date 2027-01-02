@@ -298,6 +298,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_sessions_ended:v1-rc.0`](#useragent_sessions_ended-v1-rc0)                             | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_filed:v1-rc.0`](#userapproval_filed-v1-rc0)                                         | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_approved:v1-rc.0`](#userapproval_approved-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_declined:v1-rc.0`](#userapproval_declined-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_withdrawn:v1-rc.0`](#userapproval_withdrawn-v1-rc0)                                 | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_used:v1-rc.0`](#userapproval_used-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -861,18 +866,18 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.agent_ownership_refused v1-rc.0
 
-**Agent ownership refused.** QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.
+**Agent ownership refused.** QAuth refused to make an account the owner of an agent, or to take its passkey approval of an operation, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.
 
 - Identifier: `urn:qauth:event:user.agent_ownership_refused:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.1
 - Subject: `user`, when known
 - Schema: [user.agent_ownership_refused.v1-rc.0.json](/schemas/events/user.agent_ownership_refused.v1-rc.0.json)
 
-| Member            | Type                                                                                  | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`          | one of `client_registration`, `agent_creation`, or a later value                      | yes      | `client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.                                                                                             |
-| `reason`          | one of `no_primary_identity`, `account_not_verified`, or a later value                | yes      | `no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release. |
-| `primaryIdentity` | one of `password`, `passkey`, `wallet`, `upstream`, `other`, `none`, or a later value | yes      | The kind of the account’s primary identity: `password`, `passkey`, `wallet`, `upstream`, `other`, or `none` when it has none. The set may grow in a minor release.                                                                                                                                                                                                                                                                                                |
+| Member            | Type                                                                                   | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `action`          | one of `client_registration`, `agent_creation`, `operation_approval`, or a later value | yes      | `client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. `operation_approval`: a passkey approval of an operation on the account (`account.approvals.create`, or the approval page), which serves the account’s agents. The set may grow in a minor release. |
+| `reason`          | one of `no_primary_identity`, `account_not_verified`, or a later value                 | yes      | `no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release.                                                                    |
+| `primaryIdentity` | one of `password`, `passkey`, `wallet`, `upstream`, `other`, `none`, or a later value  | yes      | The kind of the account’s primary identity: `password`, `passkey`, `wallet`, `upstream`, `other`, or `none` when it has none. The set may grow in a minor release.                                                                                                                                                                                                                                                                                                                                                                   |
 
 ### user.agent_created v1-rc.0
 
@@ -960,6 +965,76 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `endedSessions`        | integer | yes      | How many sessions ended: every one that was live.                                               |
 | `endedNodes`           | integer | yes      | How many nodes of those sessions ended, counted as in `user.agent_session_ended`.               |
 | `endedRefreshFamilies` | integer | yes      | How many agents lost a refresh token that was in no session: one for each approval behind them. |
+
+### user.approval_filed v1-rc.0
+
+**Approval filed.** A person asked to approve an operation on their account, through the account API (`account.approvals.create`). Nothing has run. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.approval_filed:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.approval_filed.v1-rc.0.json](/schemas/events/user.approval_filed.v1-rc.0.json)
+
+| Member       | Type   | Required | Meaning                                                                                                             |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `approvalId` | UUID   | yes      | The approval’s id, which the account API answered when it was filed.                                                |
+| `operation`  | string | yes      | The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body. |
+
+### user.approval_approved v1-rc.0
+
+**Approval given.** A person approved an operation on their account with a passkey, on QAuth’s approval page. The operation has not run yet. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.approval_approved:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.approval_approved.v1-rc.0.json](/schemas/events/user.approval_approved.v1-rc.0.json)
+
+| Member       | Type   | Required | Meaning                                                                                                             |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `approvalId` | UUID   | yes      | The approval’s id, which the account API answered when it was filed.                                                |
+| `operation`  | string | yes      | The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body. |
+
+### user.approval_declined v1-rc.0
+
+**Approval declined.** A person declined an operation on their account on QAuth’s approval page. It never runs with that approval. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.approval_declined:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.approval_declined.v1-rc.0.json](/schemas/events/user.approval_declined.v1-rc.0.json)
+
+| Member       | Type   | Required | Meaning                                                                                                             |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `approvalId` | UUID   | yes      | The approval’s id, which the account API answered when it was filed.                                                |
+| `operation`  | string | yes      | The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body. |
+
+### user.approval_withdrawn v1-rc.0
+
+**Approval withdrawn.** A person took an approval back before it was used, through the account API (`account.approvals.withdraw`). The operation never runs with it. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.approval_withdrawn:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.approval_withdrawn.v1-rc.0.json](/schemas/events/user.approval_withdrawn.v1-rc.0.json)
+
+| Member       | Type   | Required | Meaning                                                                                                             |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `approvalId` | UUID   | yes      | The approval’s id, which the account API answered when it was filed.                                                |
+| `operation`  | string | yes      | The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body. |
+
+### user.approval_used v1-rc.0
+
+**Approval used.** An operation ran on a person’s approval, which it used up. The event commits with the operation’s change. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.approval_used:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.approval_used.v1-rc.0.json](/schemas/events/user.approval_used.v1-rc.0.json)
+
+| Member       | Type   | Required | Meaning                                                                                                             |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `approvalId` | UUID   | yes      | The approval’s id, which the account API answered when it was filed.                                                |
+| `operation`  | string | yes      | The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body. |
 
 ### user.verified v1-rc.0
 

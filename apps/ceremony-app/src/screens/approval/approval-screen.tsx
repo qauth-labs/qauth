@@ -5,7 +5,7 @@ import { CancelForm, StepForm } from '../../components/step-form';
 import { PasskeyGetControl } from '../passkey/passkey-control';
 import type { ScreenProps } from '../registry';
 import { StepError } from '../sign-in/parts';
-import { APPROVAL_STEP, approvalParams } from './steps';
+import { APPROVAL_STEP, approvalParams, approvesOwnChange } from './steps';
 
 /** The shortest wait the expiry line names: a request that ends within the minute says "in 1 minute". */
 const MINUTE_MS = 60_000;
@@ -67,6 +67,12 @@ const APPROVAL_COUNTS = ['1-0', '2-0', '2-1'] as const;
  * - "Decide later" cancels the interaction: nothing is decided, and the
  *   approval stays pending until it expires.
  *
+ * A change the person asked for on their own account (#1665,
+ * `operationOf: 'account'`) has the same page in words of its own: nobody
+ * else asked or approves, so it leaves out who asked besides the person, and
+ * the count of approvals. It recommends a separate device, and says why
+ * (ADR-015 Decision 10): WebAuthn cannot enforce one.
+ *
  * The line under the buttons' row says when the request expires, from the
  * read's `expiresAt`, which the approval ends; the script counts it down and,
  * once it passes, says so and disables "Approve".
@@ -90,24 +96,39 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
   // The registry shows no screen for a read without the step's params.
   if (params === undefined) return null;
   const { csrf } = interaction;
+  const own = approvesOwnChange(interaction);
+  // The page's own member: the browser gets the WebAuthn options alone.
+  const { operationOf: _, ...options } = params;
   return (
     <div className="flex flex-col gap-6" data-approval="">
       <div className="flex flex-col gap-2">
-        <Heading level={1}>{t('ceremony.approval.heading')}</Heading>
-        <Text tone="muted">{t('ceremony.approval.lead')}</Text>
+        <Heading level={1}>
+          {own
+            ? t('ceremony.approval.account.heading')
+            : t('ceremony.approval.heading')}
+        </Heading>
+        <Text tone="muted">
+          {own
+            ? t('ceremony.approval.account.lead')
+            : t('ceremony.approval.lead')}
+        </Text>
         <Text data-approval-own="true" hidden>
           {t('ceremony.approval.requester.own')}
         </Text>
-        <Text data-approval-own="false" hidden>
-          {t('ceremony.approval.requester.other')}
-        </Text>
+        {own ? null : (
+          <Text data-approval-own="false" hidden>
+            {t('ceremony.approval.requester.other')}
+          </Text>
+        )}
       </div>
       <StepError
         id="approval-error"
         interaction={interaction}
         text={
           interaction.error === 'invalid_credentials'
-            ? t('ceremony.approval.error')
+            ? own
+              ? t('ceremony.approval.account.error')
+              : t('ceremony.approval.error')
             : undefined
         }
       />
@@ -117,7 +138,11 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
         data-approval-expired=""
         hidden
       >
-        <span>{t('ceremony.approval.expired.description')}</span>
+        <span>
+          {own
+            ? t('ceremony.approval.account.expired.description')
+            : t('ceremony.approval.expired.description')}
+        </span>
       </Alert>
       <Alert
         variant="error"
@@ -183,7 +208,7 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
             ),
           })}
         </Text>
-        {APPROVAL_COUNTS.map((count) => (
+        {(own ? [] : APPROVAL_COUNTS).map((count) => (
           <Text key={count} size="sm" data-approval-count={count} hidden>
             {count === '1-0'
               ? t('ceremony.approval.count.one')
@@ -203,9 +228,11 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
           <span data-approval-own="true" hidden>
             {t('ceremony.approval.note.own')}
           </span>
-          <span data-approval-own="false" hidden>
-            {t('ceremony.approval.note.other')}
-          </span>
+          {own ? null : (
+            <span data-approval-own="false" hidden>
+              {t('ceremony.approval.note.other')}
+            </span>
+          )}
         </figcaption>
         <blockquote
           className="text-body wrap-anywhere"
@@ -226,13 +253,21 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
           ),
         })}
       </Text>
+      {own ? (
+        <Alert
+          variant="info"
+          title={t('ceremony.approval.account.device.title')}
+        >
+          <span>{t('ceremony.approval.account.device.description')}</span>
+        </Alert>
+      ) : null}
       <PasskeyGetControl
         interactionId={interactionId}
         interaction={interaction}
         way="approval"
         assertion={{
           step: APPROVAL_STEP,
-          options: params,
+          options,
           fields: { decision: 'approve' },
           submit: t('ceremony.approval.approve'),
           held: true,

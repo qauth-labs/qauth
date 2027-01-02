@@ -9,6 +9,7 @@ import { ForbiddenError } from '@qauth-labs/shared-errors';
 import { isOperatorVerified } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
+import { AccountNotVerifiedError } from './account-operation-errors';
 import {
   upstreamProviderCatalog,
   type UpstreamProviderServer,
@@ -36,7 +37,8 @@ import { emitUserEvent } from './user-events';
  * Every place where an account takes an agent calls {@link
  * assertVerifiedOwner}: today the dynamic registration of an agent client
  * attributed to a developer (`POST /oauth/register`) and the creation of an
- * agent (`POST /account/v1-rc.1/agents`, #1664); the other agent routes of the
+ * agent (`POST /account/v1-rc.1/agents`, #1664). The passkey approval of an
+ * account operation asks the same (#1665). The other agent routes of the
  * Authority Tree (#721) — accepting an agent by transfer, rooting a tree in
  * one, binding one to a platform, registering an agent-side transmitter,
  * approval channel or passkey — call it too.
@@ -52,7 +54,10 @@ export interface OwnerAccount {
 }
 
 /** What an account takes that only a verified owner may (the event's `action`). */
-export type AgentOwnershipAction = 'client_registration' | 'agent_creation';
+export type AgentOwnershipAction =
+  | 'client_registration'
+  | 'agent_creation'
+  | 'operation_approval';
 
 /**
  * The verified switch of the realm's upstream provider of `type`, while the
@@ -133,15 +138,41 @@ export async function assertVerifiedOwner(
   account: OwnerAccount,
   action: AgentOwnershipAction
 ): Promise<void> {
+  if (await refusedAsOwner(request, account, action))
+    throw new ForbiddenError(
+      'Only a verified account can own an agent: confirm the identity this account was created with'
+    );
+}
+
+/**
+ * {@link assertVerifiedOwner} for a passkey approval of an account operation
+ * (#1665), when it is filed and when it is answered: Decision 8 asks the same of
+ * a passkey that serves an agent. Its refusal has a code of its own, which the
+ * account console puts into words.
+ *
+ * @throws AccountNotVerifiedError when the account is not a verified owner
+ */
+export async function assertVerifiedAccount(
+  request: FastifyRequest,
+  account: OwnerAccount
+): Promise<void> {
+  if (await refusedAsOwner(request, account, 'operation_approval'))
+    throw new AccountNotVerifiedError();
+}
+
+/** Whether `account` is no verified owner, which is then recorded with the `action` it was refused. */
+async function refusedAsOwner(
+  request: FastifyRequest,
+  account: OwnerAccount,
+  action: AgentOwnershipAction
+): Promise<boolean> {
   const decision = await checkVerifiedOwner(request.server, account);
-  if (decision.verified) return;
+  if (decision.verified) return false;
   await emitUserEvent(
     request,
     'urn:qauth:event:user.agent_ownership_refused:v1-rc.0',
     { action, reason: decision.reason, primaryIdentity: decision.identity },
     { realmId: account.realmId, userId: account.userId, actor: 'user' }
   );
-  throw new ForbiddenError(
-    'Only a verified account can own an agent: confirm the identity this account was created with'
-  );
+  return true;
 }

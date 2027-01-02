@@ -3,15 +3,14 @@ import type { AdminApproval } from '@qauth-labs/fastify-plugin-db';
 import { opHashOf, sameDigest } from '../../approvals/op-hash';
 import type { CanonicalRequest } from './canonical-request';
 
+export { APPROVAL_HEADER, approvalIdOf } from '../../approvals/approval-header';
+
 /**
  * THE APPROVAL GATE'S DECISION (ADR-019 Decision 7, issue #512). Pure: the
  * admin pipeline's stage 7 reads the approval the retried call names and
  * asks {@link approvalRefusal} whether it approves that call; the conditional
  * consumption in the operation's transaction then makes sure it does so once.
  */
-
-/** The header a retried security operation names its approval in. */
-export const APPROVAL_HEADER = 'qauth-approval';
 
 /**
  * Why an approval does not approve a call. Logged, never sent: every refusal
@@ -46,17 +45,6 @@ export type ApprovalRefusal =
   | 'consumed'
   | 'used-meanwhile'
   | 'approver-withdrawn';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The approval id `QAuth-Approval` names, or `null` when it is not exactly one UUID. */
-export function approvalIdOf(
-  header: string | string[] | undefined
-): string | null {
-  if (typeof header !== 'string') return null;
-  const value = header.trim();
-  return UUID.test(value) ? value.toLowerCase() : null;
-}
 
 /** What the gate reads of a stored approval. */
 export type GatedApprovalRecord = Pick<

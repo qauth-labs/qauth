@@ -60,6 +60,7 @@ import type { FastifyInstance, RouteOptions } from 'fastify';
 
 import { env } from '../config/env';
 import { logExperimentalFeatures } from '../config/experimental-features';
+import { ACCOUNT_APPROVAL_PURPOSE } from './account-approvals/canonical-request';
 import { ADMIN_APPROVAL_PURPOSE } from './admin/approvals/canonical-request';
 import { type AdminApiOptions, installAdminApi } from './admin/listener';
 import { publicRouteProblem } from './admin/route-placement';
@@ -380,6 +381,12 @@ export interface AppOptions {
    * approves only with a passkey, and only while passkeys are on.
    */
   approvalFactor?: ApprovalFactor;
+  /**
+   * TEST SUPPORT — routes registered in the account API's own scope, behind what
+   * every route of it has (#1665): a suite's operation that asks for a passkey
+   * approval. Refused unless NODE_ENV is `test`; `main.ts` never sets it.
+   */
+  accountFixtureRoutes?: (scope: FastifyInstance) => void;
 }
 
 declare module 'fastify' {
@@ -391,6 +398,15 @@ declare module 'fastify' {
      * factor the suite set (`AppOptions.approvalFactor`).
      */
     approvalFactor: ApprovalFactor | null;
+    /** A suite's routes in the account API's scope (`AppOptions.accountFixtureRoutes`). */
+    accountFixtureRoutes?: (scope: FastifyInstance) => void;
+    /**
+     * The passkey factor of a person's approval of their own account operation
+     * (#1665), with a purpose of its own: an admin's answer serves none, nor the
+     * other way round. It takes no passkey that is new. `null` while passkeys
+     * are off.
+     */
+    accountApprovalFactor: ApprovalFactor | null;
     /**
      * The realm's sign-in policy (#696, #1504; ADR-017 Decision 4): its
      * `signIn` group, read by the sign-in engines on every round, and by the
@@ -851,6 +867,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     mfaPolicy: mfaPolicyTestSupport,
     keyDenylistTiming,
     approvalFactor: approvalFactorTestSupport,
+    accountFixtureRoutes,
   } = opts;
 
   // The service roles (ADR-019 Decision 8, #495): which routes, plugins,
@@ -1509,6 +1526,23 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
             challenges: createRedisWebAuthnChallenges(fastify),
           })
         : null)
+  );
+  if (accountFixtureRoutes !== undefined) {
+    if (env.NODE_ENV !== 'test')
+      throw new Error(
+        'the accountFixtureRoutes option is test support: refused unless NODE_ENV is test'
+      );
+    fastify.decorate('accountFixtureRoutes', accountFixtureRoutes);
+  }
+  fastify.decorate(
+    'accountApprovalFactor',
+    env.WEBAUTHN_ENABLED
+      ? createWebAuthnApprovalFactor(fastify, {
+          purpose: ACCOUNT_APPROVAL_PURPOSE,
+          challenges: createRedisWebAuthnChallenges(fastify),
+          settledOnly: true,
+        })
+      : null
   );
 
   if (plugins.has('federation')) {

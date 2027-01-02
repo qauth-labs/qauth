@@ -231,7 +231,7 @@ states:
       BACK:
         target: readingSetUpBack
         say: 'the set-up comes back to the page, which loads the passkeys afresh; the shell posts the resume'
-        source: apps/account-console/src/components/account-action.tsx:548
+        source: apps/account-console/src/components/account-action.tsx:629
 
   readingSetUpBack:
     title: Read back what the add action noted, and compare it with the list
@@ -254,7 +254,7 @@ states:
         say: >-
           nothing is kept for the person under the id: past its 10 minutes, read already, or kept for another account
           the set-up signed in
-        source: apps/account-console/src/components/account-action.tsx:576
+        source: apps/account-console/src/components/account-action.tsx:659
 
   renaming:
     title: Ask for the passkey's new name
@@ -398,7 +398,7 @@ states:
   setUpResultGone:
     type: final
     title: Say the change's result is gone, and to check the page
-    source: apps/account-console/src/components/account-action.tsx:580
+    source: apps/account-console/src/components/account-action.tsx:663
     response:
       body:
         outcome: 'closedAfterSetUp: in the shell, that the change was made but its result is gone: the list shows what the account holds'
@@ -452,7 +452,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the rename needs (flows/account/console-sign-in); back on
       the page, the shell resumes the rename, and the page shows the new name and says it.
-    source: apps/account-console/src/server/account-actions.ts:648
+    source: apps/account-console/src/server/account-actions.ts:876
     response:
       body:
         outcome: 'renameSignsInAgain: the browser leaves for the sign-in; back on the page, renamed'
@@ -526,7 +526,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the passkey off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:648
+    source: apps/account-console/src/server/account-actions.ts:876
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'

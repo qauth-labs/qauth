@@ -6,6 +6,11 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import {
+  ACCOUNT_APPROVAL_SWEEP_JOB_NAME,
+  ACCOUNT_APPROVAL_SWEEP_ROLE,
+  createAccountApprovalSweepJob,
+} from './account-approval-sweep';
+import {
   AGENT_DENYLIST_REPAIR_JOB_NAME,
   AGENT_DENYLIST_REPAIR_ROLE,
   createAgentDenylistRepairJob,
@@ -94,6 +99,7 @@ import {
   WEBHOOK_SECRET_OVERLAP_ROLE,
 } from './webhook-secret-overlap';
 
+export * from './account-approval-sweep';
 export * from './advisory-lock';
 export * from './agent-denylist-repair';
 export * from './agent-end-announcement';
@@ -244,6 +250,14 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: APPROVAL_PURGE_ROLE,
     repositories: ['adminApprovals'],
     create: (fastify) => createApprovalPurgeJob(fastify.repositories),
+  },
+  {
+    // The approvals of account operations (#1665): the expired ones closed,
+    // and the closed ones deleted 30 days after their expiry.
+    name: ACCOUNT_APPROVAL_SWEEP_JOB_NAME,
+    role: ACCOUNT_APPROVAL_SWEEP_ROLE,
+    repositories: ['accountApprovals'],
+    create: (fastify) => createAccountApprovalSweepJob(fastify.repositories),
   },
   {
     // The realm-wide sign-outs whose process stopped (#1510): taken over from

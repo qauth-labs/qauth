@@ -1148,6 +1148,260 @@ describe('an action whose answer is shown once, on a page of its own (#1838)', (
   });
 });
 
+describe('an action whose operation needs the person’s passkey (#1665)', () => {
+  const APPROVAL = '7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e';
+  const REALM = 'https://id.example';
+  const LIFETIME_MS = 5 * 60_000;
+  const START = Date.parse('2027-01-02T10:00:00Z');
+  const START_RUN = {
+    action: 'run',
+    name: 'test.marked',
+    input: { key: 'k' },
+  } as const;
+
+  type Answer = () => unknown;
+  const refusal =
+    (status: number, code?: string): Answer =>
+    () => {
+      throw new AccountApiError(status, code === undefined ? {} : { code });
+    };
+  const noAnswer: Answer = () => {
+    throw new TypeError('fetch failed');
+  };
+
+  /** A runner whose clock the test sets, and an API that answers `/approvals` as the test says. */
+  function setUp(filed: Readonly<Record<string, unknown>> = {}) {
+    const state = {
+      now: START,
+      calls: [] as string[],
+      /** How often the operation was called with the approval. */
+      approvedCalls: 0,
+      file: (() => ({
+        id: APPROVAL,
+        status: 'pending',
+        approvalUrl: `${REALM}/approve/${APPROVAL}`,
+        expiresAt: new Date(START + LIFETIME_MS).toISOString(),
+        ...filed,
+      })) as Answer,
+      read: (() => ({ id: APPROVAL, status: 'pending' })) as Answer,
+      withdraw: (() => undefined) as Answer,
+      change: (() => 'changed') as Answer,
+    };
+    const api: AccountApi = {
+      async call(method, path, body, options) {
+        state.calls.push(`${method} ${path}`);
+        if (options?.approval === APPROVAL) state.approvedCalls += 1;
+        const answer =
+          path === '/approvals'
+            ? state.file
+            : path === `/approvals/${APPROVAL}`
+              ? method === 'GET'
+                ? state.read
+                : state.withdraw
+              : options?.approval === APPROVAL
+                ? state.change
+                : refusal(403, 'approval_required');
+        if (path === '/approvals')
+          expect(body).toEqual({
+            operation: 'account.test',
+            body: { key: 'k' },
+          });
+        return { status: 200, data: answer() };
+      },
+    };
+    const runner = createActionRunner({
+      now: () => state.now,
+      realmOrigin: REALM,
+      actions: {
+        'test.marked': {
+          input: (value) => value,
+          approval: (body) => ({
+            operation: 'account.test',
+            body: body as Readonly<Record<string, unknown>>,
+          }),
+          run: async (api, body, { approval }) =>
+            (await api.call('PUT', '/marked', body, { approval })).data,
+        },
+      },
+    });
+    const run = (input: Parameters<typeof runner.run>[2], owner = PERSON) =>
+      runner.run(api, owner, input, '/');
+    const start = async () => {
+      const asked = await run(START_RUN);
+      if (asked.kind !== 'approve') throw new Error(asked.kind);
+      return asked.id;
+    };
+    return { state, runner, run, start };
+  }
+
+  const refused = (status: number, code: string) => ({
+    kind: 'refused',
+    status,
+    code,
+    name: 'test.marked',
+  });
+
+  it.each([
+    { approvalUrl: `https://elsewhere.example/approve/${APPROVAL}` },
+    { approvalUrl: `http://id.example/approve/${APPROVAL}` },
+    { approvalUrl: `https://id.example@elsewhere.example/` },
+    { approvalUrl: `https://someone:else@id.example/approve/${APPROVAL}` },
+    { approvalUrl: `blob:${REALM}/${APPROVAL}` },
+    { approvalUrl: 'javascript:alert(1)' },
+    { approvalUrl: `/approve/${APPROVAL}` },
+    { approvalUrl: undefined },
+    { id: '../sessions' },
+    { status: 'approved' },
+    { expiresAt: 'soon' },
+  ])('sends the person nowhere on a filed approval with %j', async (filed) => {
+    const { run } = setUp(filed);
+    expect(await run(START_RUN)).toEqual(refused(502, 'approval_unavailable'));
+  });
+
+  it('says why no approval could be filed, and that nothing changed when nothing answered', async () => {
+    const { state, run } = setUp();
+    for (const [file, answer] of [
+      [refusal(409, 'passkey_required'), refused(409, 'passkey_required')],
+      [
+        refusal(403, 'account_not_verified'),
+        refused(403, 'account_not_verified'),
+      ],
+      [refusal(502), refused(502, 'approval_unavailable')],
+      [noAnswer, refused(502, 'approval_unavailable')],
+      [refusal(401), { kind: 'signedOut' }],
+    ] as const) {
+      state.file = file;
+      expect(await run(START_RUN)).toEqual(answer);
+    }
+  });
+
+  it('asks for no approval on behalf of an action that declares none', async () => {
+    const call = vi.fn(async () => {
+      throw new AccountApiError(403, { code: 'approval_required' });
+    });
+    const runner = createActionRunner({ actions, realmOrigin: REALM });
+    expect(
+      await runner.run(
+        { call },
+        PERSON,
+        { action: 'run', name: 'test.change', input: undefined },
+        '/'
+      )
+    ).toMatchObject({ kind: 'refused', code: 'approval_required' });
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on waiting through reads that say nothing, until the approval’s end', async () => {
+    const { state, run, start } = setUp();
+    const id = await start();
+    for (const read of [refusal(503), refusal(429, 'rate_limited'), noAnswer]) {
+      state.read = read;
+      expect(await run({ action: 'resume', id })).toMatchObject({
+        kind: 'approve',
+        id,
+      });
+    }
+    state.now += LIFETIME_MS;
+    expect(await run({ action: 'resume', id })).toEqual(
+      refused(410, 'approval_expired')
+    );
+    expect(await run({ action: 'resume', id })).toEqual({ kind: 'closed' });
+    expect(state.approvedCalls).toBe(0);
+  });
+
+  it.each([
+    [refusal(404, 'not_found'), refused(410, 'approval_expired')],
+    [
+      () => ({ id: APPROVAL, status: 'withdrawn' }),
+      refused(410, 'approval_expired'),
+    ],
+    [() => ({ id: APPROVAL, status: 'used' }), refused(409, 'approval_used')],
+    [() => ({ id: APPROVAL }), refused(502, 'approval_unavailable')],
+    [
+      () => ({ id: PERSON.subject, status: 'approved' }),
+      refused(502, 'approval_unavailable'),
+    ],
+    [refusal(403, 'forbidden'), refused(403, 'forbidden')],
+    [refusal(401, 'invalid_token'), { kind: 'signedOut' }],
+  ])('drops the action, unrun, on answer %#', async (read, answer) => {
+    const { state, run, start } = setUp();
+    const id = await start();
+    state.read = read;
+    expect(await run({ action: 'resume', id })).toEqual(answer);
+    expect(await run({ action: 'resume', id })).toEqual({ kind: 'closed' });
+    expect(state.approvedCalls).toBe(0);
+  });
+
+  it('does not run an action called off, or taken over by a new sign-in, while the API was asked', async () => {
+    const { state, runner, run, start } = setUp();
+    state.read = () => ({ id: APPROVAL, status: 'approved' });
+    const first = await start();
+    const answers = await Promise.all([
+      run({ action: 'resume', id: first }),
+      run({ action: 'cancel', id: first }),
+    ]);
+    expect(answers).toEqual([{ kind: 'closed' }, { kind: 'cancelled' }]);
+
+    const second = await start();
+    const moved = { ...PERSON, session: 'its-new-session' };
+    const asked = run({ action: 'resume', id: second });
+    runner.moveKept(PERSON.session, moved.session);
+    expect(await asked).toEqual({ kind: 'closed' });
+    expect(state.approvedCalls).toBe(0);
+    expect(await run({ action: 'resume', id: second }, moved)).toEqual({
+      kind: 'done',
+      name: 'test.marked',
+      data: 'changed',
+    });
+  });
+
+  it('calls the action off even when the approval cannot be taken back', async () => {
+    const { state, run, start } = setUp();
+    state.withdraw = noAnswer;
+    const id = await start();
+    expect(await run({ action: 'cancel', id })).toEqual({ kind: 'cancelled' });
+    expect(state.calls.at(-1)).toBe(`DELETE /approvals/${APPROVAL}`);
+    expect(await run({ action: 'resume', id })).toEqual({ kind: 'closed' });
+  });
+
+  it('keeps nothing of the action a minute past its approval’s end', async () => {
+    const { state, run, start } = setUp();
+    const id = await start();
+    state.now += LIFETIME_MS + 60_000;
+    const calls = state.calls.length;
+    expect(await run({ action: 'resume', id })).toEqual({ kind: 'closed' });
+    expect(state.calls).toHaveLength(calls);
+  });
+
+  it('keeps a given approval through a renewal of the sign-in, and no longer than it lasts', async () => {
+    const { state, run, start } = setUp();
+    state.read = () => ({ id: APPROVAL, status: 'approved' });
+    const waiting = async (error: Error) => {
+      const id = await start();
+      state.change = () => {
+        throw error;
+      };
+      const answer = await run({ action: 'resume', id });
+      state.change = () => 'changed';
+      return { kind: answer.kind, id: idOf((answer as { url: string }).url) };
+    };
+    const renewal = await waiting(new SignInRenewalNeeded());
+    expect(renewal.kind).toBe('renewSignIn');
+    expect(
+      await run({ action: 'resume', id: renewal.id, confirmed: true })
+    ).toMatchObject({ kind: 'done' });
+
+    const challenged = await waiting(new FreshSignInNeeded(0));
+    expect(challenged.kind).toBe('signInAgain');
+    expect(state.approvedCalls).toBe(3);
+    state.now += LIFETIME_MS;
+    expect(
+      await run({ action: 'resume', id: challenged.id, confirmed: true })
+    ).toEqual(refused(410, 'approval_expired'));
+    expect(state.approvedCalls).toBe(3);
+  });
+});
+
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
     expect(

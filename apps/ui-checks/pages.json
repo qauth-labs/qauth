@@ -625,6 +625,18 @@
               "path": "/ui/interaction/YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN"
             },
             {
+              "name": "account",
+              "path": "/ui/interaction/YWNjb3VudC1hcHByb3ZhbC1vd24tY2hhbmdlLTMyYnk"
+            },
+            {
+              "name": "account-refused",
+              "path": "/ui/interaction/YWNjb3VudC1hcHByb3ZhbC1yZWZ1c2VkLXBhc3NrZXk"
+            },
+            {
+              "name": "account-expired",
+              "path": "/ui/interaction/YWNjb3VudC1hcHByb3ZhbC1leHBpcmVkLXJlcXVlc3Q"
+            },
+            {
               "name": "pseudo-locale",
               "path": "/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV",
               "locale": "en-XA"
@@ -887,6 +899,34 @@
             {
               "name": "approval-sign-in",
               "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=false"
+            },
+            {
+              "name": "account-approval-approved",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=approved&operation_of=account"
+            },
+            {
+              "name": "account-approval-denied",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=denied&operation_of=account"
+            },
+            {
+              "name": "account-approval-cancelled",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=cancelled&operation_of=account"
+            },
+            {
+              "name": "account-approval-refused",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=true&operation_of=account"
+            },
+            {
+              "name": "account-approval-sign-in",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=false&operation_of=account"
+            },
+            {
+              "name": "account-approval-no-passkey",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=true&operation_of=account&reason=passkey_required"
+            },
+            {
+              "name": "account-approval-not-verified",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=true&operation_of=account&reason=account_not_verified"
             },
             {
               "name": "device-approved",

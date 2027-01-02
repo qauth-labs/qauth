@@ -1,0 +1,405 @@
+# A call of an account operation that asks for a passkey approval (#1665; ADR-014 Decisions 15 and 17, ADR-019 Decision 7),
+# named by x-qauth-approval: passkey. No operation of the account API asks for one yet: this is the gate each of them
+# gets from its route's registration (apps/auth-server/src/app/account-approvals/operations.ts).
+#
+# - The operation's own rules come first, as each has them: its token and its sign-in, its limits, and the schemas of its
+#   request. Then the call has to name, in QAuth-Approval, an approval of exactly this call that the person gave on the
+#   page of core.account-approval.
+# - The gate reads twice: before the operation starts, to answer at once, and in the transaction of the change, under the
+#   locks of the account, the row and the approval. Only that second read uses the approval.
+# - Every approval that does not count is the same approval_required. The log says which reason it was; the answer does
+#   not. The caller reads where its approval stands with GET /account/v1-rc.1/approvals/{approvalId}.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.approved-operation
+status: captured
+domain: qauth
+title: Run an account operation once with the person's passkey approval
+summary: >-
+  A call of an operation that asks for an approval runs nothing without one. With the id of one, the server hashes the
+  call as it was parsed, with the version of the row it changes, and compares it with what the person approved. Then, in
+  one transaction, it locks the account and the row, uses the approval and runs the operation. A failed operation takes
+  the use back with it, so the approval counts again until it expires.
+
+scope:
+  shows: one call of such an operation, from its checked request to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the operation's own rules before the gate: the token guard, the act chain and the tree, which every such operation
+      refuses, the limits, the sign-in it may ask for, and the schemas of its request"
+    - 'the filing of the approval (authority-tree.file-approval) and the page where it is given (core.account-approval)'
+    - 'what the operation itself refuses while it runs, which is answered as the operation does and uses no approval'
+
+context:
+  header:
+    values: [one, none, malformed]
+    initial: any
+    say:
+      one: 'QAuth-Approval holds one UUID'
+      none: 'the call has no QAuth-Approval'
+      malformed: 'it holds anything else, or two'
+  row:
+    values: [asApproved, changed, absent]
+    initial: any
+    say:
+      asApproved: 'the row is at the version the approval was filed for'
+      changed: 'it changed since'
+      absent: "there is none, or it is another person's"
+  form:
+    values: [canonical, none]
+    initial: any
+    say:
+      canonical: 'the call has an RFC 8785 form'
+      none: 'it holds a text that has none, so no approval was filed for it'
+  approval:
+    values: [approved, otherCall, pending, closed, unknown]
+    initial: any
+    say:
+      approved: 'the person gave it, for this call, and its five minutes are not over'
+      otherCall: 'it is open, and was filed for another operation, parameter, query or body'
+      pending: 'it is for this call, and waits for the person'
+      closed: 'it was used, declined or withdrawn, or has expired'
+      unknown: "the person filed none with that id: another person's is none"
+  meanwhile:
+    values: [nothing, accountGone, rowGone, notUsable]
+    initial: any
+    say:
+      nothing: 'nothing changed since the gate read'
+      accountGone: 'the account was deleted'
+      rowGone: 'the row was deleted'
+      notUsable: >-
+        another call used the approval, the person took it back or removed the passkey that gave it, it expired, or the
+        row changed
+  work:
+    values: [done, fails]
+    initial: any
+    say:
+      done: 'the operation does its work'
+      fails: 'it throws, or the commit fails'
+  used: { values: [false, true], initial: false }
+  ran: { values: [false, true], initial: false }
+
+guards:
+  noHeader: "header == 'none'"
+  malformedHeader: "header == 'malformed'"
+  rowAbsent: "row == 'absent'"
+  noForm: "form == 'none'"
+  unknownApproval: "approval == 'unknown'"
+  closedApproval: "approval == 'closed'"
+  otherCall: "approval == 'otherCall' or row == 'changed'"
+  pendingApproval: "approval == 'pending'"
+  accountGone: "meanwhile == 'accountGone'"
+  rowGone: "meanwhile == 'rowGone'"
+  notUsable: "meanwhile == 'notUsable'"
+
+effects:
+  useApproval: { set: { used: true } }
+  giveBack: { set: { used: false } }
+  run: { set: { ran: true } }
+
+failures:
+  readingRow: { from: operationRow, server: [server_error] }
+  readingApproval: { from: approvalStore, server: [server_error] }
+  usingApproval: { from: AccountApproval.use, server: [5xx] }
+  running: { from: accountOperation, server: [server_error] }
+
+# The main story: the person approved exactly this call, and it runs.
+main:
+  given:
+    header: one
+    row: asApproved
+    form: canonical
+    approval: approved
+    meanwhile: nothing
+    work: done
+  events: [CALL, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a call of an operation that asks for an approval
+    source: apps/auth-server/src/app/account-approvals/operations.ts:171
+    on:
+      CALL:
+        target: checkingHeader
+        say: "the call passed the operation's own rules"
+        source: apps/auth-server/src/app/account-approvals/operations.ts:193
+
+  checkingHeader:
+    title: Read which approval the call names
+    source: apps/auth-server/src/app/account-approvals/gate.ts:141
+    always:
+      - guard: noHeader
+        target: approval_required.none
+        say: 'none: nothing else is read'
+        source: apps/auth-server/src/app/account-approvals/gate.ts:142
+      - guard: malformedHeader
+        target: approval_required.malformed
+        say: 'a value that is no id'
+        source: apps/auth-server/src/app/account-approvals/gate.ts:147
+      - target: readingRow
+        say: 'one id'
+
+  readingRow:
+    title: Read the row the call changes, as the person may see it
+    source: apps/auth-server/src/app/account-approvals/gate.ts:154
+    invoke: { external: operationRow }
+    on:
+      DONE:
+        - guard: rowAbsent
+          target: not_found.row
+          say: "no such row, or another person's"
+        - guard: noForm
+          target: approval_required.no_form
+          say: 'the call has no canonical form, so no approval is of it'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:160
+        - target: readingApproval
+          say: 'the row at its version'
+      FAIL.server:
+        target: server_error.row
+        say: 'the database fails'
+
+  readingApproval:
+    title: Read the person's approval and compare it with the call
+    description: >-
+      The person's own alone. The hash of the call is made again, with the approval's nonce and the version of the row as
+      it is now, and compared in constant time.
+    source: apps/auth-server/src/app/account-approvals/gate.ts:163
+    invoke: { external: approvalStore }
+    on:
+      DONE:
+        - guard: unknownApproval
+          target: approval_required.not_found
+          say: 'the person filed no such approval'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:72
+        - guard: closedApproval
+          target: approval_required.closed
+          say: 'it was used, declined or withdrawn, or has expired'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:76
+        - guard: otherCall
+          target: approval_required.another_call
+          say: 'the person approved another call, or the row changed since'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:77
+        - guard: pendingApproval
+          target: approval_required.pending
+          say: 'it waits for the person'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:79
+        - target: usingApproval
+          say: 'the person approved this call'
+      FAIL.server:
+        target: server_error.approval
+        say: 'the database fails'
+
+  usingApproval:
+    title: Use the approval, in the transaction of the operation
+    description: >-
+      Under the account's lock, which a deletion of the account holds too, and the row's: the hash is made once more from
+      the row as it is now, and the approval moves from approved to used in one statement. Of two calls at once, one finds
+      it used.
+    source: apps/auth-server/src/app/account-approvals/gate.ts:219
+    invoke: { action: AccountApproval.use }
+    on:
+      DONE:
+        - guard: accountGone
+          target: invalid_access_token.account_gone
+          say: 'the account was deleted meanwhile'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:217
+        - guard: rowGone
+          target: not_found.row_meanwhile
+          say: 'the row was deleted meanwhile'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:218
+        - guard: notUsable
+          target: approval_required.used_meanwhile
+          say: 'the approval no longer counts for this call'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:230
+        - target: running
+          effect: [useApproval]
+          say: 'the approval is used, and user.approval_used recorded'
+          source: apps/auth-server/src/app/account-approvals/gate.ts:231
+      FAIL.server:
+        target: server_error.use
+        say: 'the database fails: nothing is used'
+
+  running:
+    title: Run the operation
+    source: apps/auth-server/src/app/account-approvals/gate.ts:242
+    invoke: { external: accountOperation }
+    on:
+      DONE:
+        target: ran
+        effect: [run]
+        say: 'the transaction commits: the change, the use and their events'
+      FAIL.server:
+        target: server_error.operation
+        effect: [giveBack]
+        say: 'the transaction rolls back: nothing changed, and the approval counts again'
+
+  # Exits
+
+  ran:
+    type: final
+    title: Answer as the operation does
+    source: apps/auth-server/src/app/account-approvals/operations.ts:196
+
+  approval_required.none:
+    type: final
+    title: Ask for an approval
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.malformed:
+    type: final
+    title: Refuse an approval that is no id
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.no_form:
+    type: final
+    title: Refuse a call no approval can be of
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.not_found:
+    type: final
+    title: Refuse an approval the person did not file
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.closed:
+    type: final
+    title: Refuse an approval that is over
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.another_call:
+    type: final
+    title: Refuse an approval of another call
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.pending:
+    type: final
+    title: Refuse an approval the person has not given yet
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  approval_required.used_meanwhile:
+    type: final
+    title: Refuse an approval that stopped counting between the two reads
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  not_found.row:
+    type: final
+    title: Answer that there is no such row
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  not_found.row_meanwhile:
+    type: final
+    title: Answer that the row is gone
+    description: The transaction rolls back, so the approval is not used.
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  invalid_access_token.account_gone:
+    type: final
+    title: Answer a token whose account was deleted
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  server_error.row:
+    type: final
+    title: Fail on a database error while the row is read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.approval:
+    type: final
+    title: Fail on a database error while the approval is read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.use:
+    type: final
+    title: Fail on a database error while the approval is used
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.operation:
+    type: final
+    title: Fail with the operation, and keep the approval
+    description: The person's approval counts until it expires, so the same call may be sent again.
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: nothing-runs-without-this-approval
+    never: "ran and (header != 'one' or approval != 'approved' or row != 'asApproved')"
+    say: 'The operation runs only with an approval the person gave for this very call, on the row as it was'
+    source: apps/auth-server/src/app/account-approvals/gate.ts:168
+  - id: an-approval-is-used-exactly-when-the-operation-ran
+    never: "(state == 'ran' and not used) or (state == 'server_error.operation' and used)"
+    say: 'The use and the change commit together or not at all'
+    source: apps/auth-server/src/app/account-approvals/gate.ts:207

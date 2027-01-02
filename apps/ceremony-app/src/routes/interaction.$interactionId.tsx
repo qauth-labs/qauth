@@ -6,7 +6,7 @@ import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
 import { COPY_SCRIPT_URL } from '../enhance/scripts';
 import { ADMIN_ENROLMENT_STEP } from '../screens/admin-enrolment/steps';
-import { APPROVAL_STEP } from '../screens/approval/steps';
+import { APPROVAL_STEP, approvesOwnChange } from '../screens/approval/steps';
 import { CONSENT_STEP } from '../screens/consent/steps';
 import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from '../screens/device/steps';
 import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
@@ -57,7 +57,11 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                           : loaderData.interaction.step === PROFILE_STEP
                             ? translator().t('ceremony.profile.title')
                             : loaderData.interaction.step === APPROVAL_STEP
-                              ? translator().t('ceremony.approval.title')
+                              ? approvesOwnChange(loaderData.interaction)
+                                ? translator().t(
+                                    'ceremony.approval.account.title'
+                                  )
+                                : translator().t('ceremony.approval.title')
                               : loaderData.interaction.step ===
                                   ADMIN_ENROLMENT_STEP
                                 ? translator().t(

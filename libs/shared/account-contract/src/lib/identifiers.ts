@@ -80,5 +80,24 @@ export const ACT_CHAIN_RULES = ['accepted', 'refused'] as const;
 
 export type ActChainRule = (typeof ACT_CHAIN_RULES)[number];
 
+/**
+ * Whether an operation runs only with a passkey approval of the exact call, as its
+ * `x-qauth-approval` says (#1665; ADR-014 Decisions 15 and 17, ADR-019 Decision 7):
+ *
+ * - `none`: the token is enough, with what the rules above ask of it;
+ * - `passkey`: the person files an approval of the call
+ *   (`account.approvals.create`), approves it with a passkey on QAuth's own page,
+ *   and the call names it in {@link APPROVAL_HEADER}.
+ */
+export const APPROVAL_RULES = ['none', 'passkey'] as const;
+
+export type ApprovalRule = (typeof APPROVAL_RULES)[number];
+
+/** The header a call names its approval in. */
+export const APPROVAL_HEADER = 'QAuth-Approval';
+
+/** How long an approval counts after it is filed, in seconds, used or not. */
+export const APPROVAL_LIFETIME_SECONDS = 300;
+
 /** Where the docs site publishes the contract's document, from the site root. */
 export const CONTRACT_SITE_PATH = `/account/${ACCOUNT_API_VERSION}/`;

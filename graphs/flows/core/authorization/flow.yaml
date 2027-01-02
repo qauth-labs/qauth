@@ -877,7 +877,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2033
 
   findingSession:
     title: Find the browser's session, and which of its accounts the request is for
@@ -1255,11 +1255,11 @@ states:
         target: takingFinish
         effect: [finishInteraction]
         say: "the person's last answer, such as the right password, finishes the interaction"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1690
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1691
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2033
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1281,11 +1281,11 @@ states:
       ANSWER:
         target: consent_step.answered
         say: 'the person answers the consent step'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1690
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1691
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2033
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1334,7 +1334,7 @@ states:
         target: recheckingRequest
         effect: [endInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1992
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
@@ -1482,7 +1482,7 @@ states:
     title: Send the authorization code to the client once the interaction finished
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1992
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1518,7 +1518,7 @@ states:
     description: >-
       core.consent draws the answer (#629): the step grammar, the finish, the request checked again, deny or allow, and
       the code for exactly the scope set the step showed, or the error the client gets.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1922
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1923
 
   interaction_expired.finished:
     type: final
@@ -1600,7 +1600,7 @@ states:
       The endpoint itself answers invalid_client for it; the problem document here says invalid_request, since
       invalid_client is a 401's code.
     redirect: never
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:455
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:457
     response:
       status: 400
       headers:
@@ -2745,7 +2745,7 @@ states:
       and one not registered for the code flow read alike. A CIMD document that cannot be fetched now stays a 503 the
       person can retry.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:164
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:174
     response:
       status: 303
       headers:
@@ -2759,7 +2759,7 @@ states:
       authorization.failed is recorded with the refusal's reason, as for the 400. The page says the request is not
       valid, names no URI and offers no link: the redirect URI is what is under suspicion.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:164
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:174
     response:
       status: 303
       headers:
@@ -2942,7 +2942,7 @@ assertions:
   - id: a-finish-only-from-an-interaction
     never: "phase == 'finish' and not interactionStarted"
     say: 'The request is decided at a finish only for an interaction this request started'
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1992
   - id: registration-only-when-allowed
     never: "state in ['startingRegistration', 'atRegistrationCeremony'] and create != 'allowed'"
     say: >-

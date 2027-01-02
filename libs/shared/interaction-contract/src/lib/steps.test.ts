@@ -202,6 +202,22 @@ describe('the steps', () => {
     expect(newPassword.params['required']).not.toContain('cause');
   });
 
+  it('say whose operation an approval approves, in its params, which hold no personal data (#1665)', () => {
+    const approval = STEPS.find((step) => step.name === 'approval');
+    if (approval === undefined) throw new Error('no approval step');
+    const properties = approval.params['properties'] as Record<
+      string,
+      JsonSchema
+    >;
+    expect(properties['operationOf']?.['enum']).toEqual(['admin', 'account']);
+    expect(Object.keys(properties).at(-1)).toBe('operationOf');
+    expect(approval.params['required']).not.toContain('operationOf');
+    const params = stepFilePart(approval, 'params');
+    const options = approval.example.step.params as object;
+    expect(params({ ...options, operationOf: 'account' })).toBe(true);
+    expect(params({ ...options, operationOf: 'other' })).toBe(false);
+  });
+
   it('let a passkey enrolment name its new passkey, as display text of at most 64 units', () => {
     const create = STEPS.find((step) => step.name === 'webauthn_create');
     if (create === undefined) throw new Error('no webauthn_create step');

@@ -7,6 +7,7 @@ import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import type { AccountApprovalDefinition } from '../account-approvals/operations';
 import type { FamilyOperationClass } from '../api-conventions/families';
 import {
   DelegatedTokenRefusedError,
@@ -34,7 +35,7 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  * THE ACCOUNT API'S OPERATION GUARD (#663): the one place that decides whether
  * a call to an account operation may proceed, from the rules the account
  * contract gives the operation (`libs/shared/account-contract`,
- * `x-qauth-fresh-authentication` and `x-qauth-act-chain`).
+ * `x-qauth-fresh-authentication`, `x-qauth-act-chain` and `x-qauth-approval`).
  *
  * In order:
  *
@@ -73,6 +74,10 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *    removes
  *    ({@link AccountOperationOptions.removing}).
  *
+ * An operation that asks for a passkey approval (#1665) meets that rule after
+ * these and after its request was validated, since the approval is of the whole
+ * request: `account-approvals/operations.ts` adds the gate to its route.
+ *
  * A failed read of the account's factors or of the session refuses the call
  * with 503 and `Retry-After`: the guard never lets a call through on what it
  * could not read. Every refusal is recorded as a
@@ -99,6 +104,11 @@ export const ACT_CHAIN_RULES = ['accepted', 'refused'] as const;
 
 export type ActChainRule = (typeof ACT_CHAIN_RULES)[number];
 
+/** Whether an operation runs only with a passkey approval of the exact call: `x-qauth-approval`. */
+export const APPROVAL_RULES = ['none', 'passkey'] as const;
+
+export type ApprovalRule = (typeof APPROVAL_RULES)[number];
+
 /** An account operation's rules, as the contract states them. */
 export interface AccountOperationRules {
   /** The contract's `operationId`, such as `account.password.change`. */
@@ -109,6 +119,8 @@ export interface AccountOperationRules {
   readonly permission: string;
   readonly freshAuthentication: FreshAuthenticationRule;
   readonly actChain: ActChainRule;
+  /** `none` when left out. `passkey` needs {@link AccountOperationOptions.approval} (#1665). */
+  readonly approval?: ApprovalRule;
 }
 
 /** The `Retry-After` of a call refused because the guard could not read what it decides on. */
@@ -552,6 +564,11 @@ export interface AccountOperationGuard {
     readonly 'x-qauth-permission': string;
     readonly 'x-qauth-fresh-authentication': FreshAuthenticationRule;
     readonly 'x-qauth-act-chain': ActChainRule;
+    readonly 'x-qauth-approval': ApprovalRule;
+  };
+  /** What the route's `config` adds: for an operation that asks for an approval, what it says of itself. */
+  readonly config: {
+    readonly accountApproval?: AccountApprovalDefinition;
   };
 }
 
@@ -639,6 +656,8 @@ export interface AccountOperationOptions {
    * sent again until it is answered (#1727).
    */
   readonly retryUnchecked?: boolean;
+  /** With the rule `approval: 'passkey'`, and only then: what the person approves (#1665). */
+  readonly approval?: AccountApprovalDefinition;
 }
 
 /**
@@ -674,6 +693,17 @@ export function accountOperation(
   ) {
     throw new Error(
       `accountOperation: ${rules.operationId} has a rule the contract does not define`
+    );
+  }
+  const approval = rules.approval ?? 'none';
+  if (
+    !APPROVAL_RULES.includes(approval) ||
+    (approval === 'passkey') !== (options.approval !== undefined) ||
+    // No one approves for the person: not an agent, and not an admin.
+    (approval === 'passkey' && rules.actChain !== 'refused')
+  ) {
+    throw new Error(
+      `accountOperation: ${rules.operationId} asks for a passkey approval with what the person approves, and refuses an act chain, or asks for none`
     );
   }
   const frozen: AccountOperationRules = Object.freeze({ ...rules });
@@ -721,6 +751,12 @@ export function accountOperation(
       ...access.schema,
       'x-qauth-fresh-authentication': frozen.freshAuthentication,
       'x-qauth-act-chain': frozen.actChain,
+      'x-qauth-approval': approval,
     }),
+    config: Object.freeze(
+      options.approval === undefined
+        ? {}
+        : { accountApproval: options.approval }
+    ),
   });
 }

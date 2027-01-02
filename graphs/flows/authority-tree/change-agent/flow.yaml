@@ -136,26 +136,26 @@ states:
 
   countingCall:
     title: Count the person's call of this route
-    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:92
     always:
       - guard: overLimit
         target: too_many_requests.person
         say: 'the person is past the limit of the route'
-        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:95
       - target: checkingToken
         say: 'within it, or an act-chain token, which spends none of the count'
 
   checkingToken:
     title: Refuse an act-chain token
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:421
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:422
       - target: checkingIfMatch
         say: "the person's own token: the change asks for no fresh sign-in"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:432
 
   checkingIfMatch:
     title: Ask which version the change replaces

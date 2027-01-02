@@ -139,15 +139,24 @@ describe('the examples', () => {
     }
   });
 
-  it.each(Object.keys(ACCOUNT_PROBLEM_CODES).map((code) => [code] as const))(
-    'the %s problem example validates against Problem',
-    (code) => {
-      const value = examples[code]?.value;
-      expect(value).toEqual(problemExample(code as AccountProblemCodeName));
-      const validate = validator.schema('Problem');
-      expect(validate(value), describeErrors(validate)).toBe(true);
-    }
-  );
+  it('publish every code but the one no operation answers yet (#1665)', () => {
+    expect(
+      Object.keys(ACCOUNT_PROBLEM_CODES).filter(
+        (code) => examples[code] === undefined
+      )
+    ).toEqual(['approval_required']);
+  });
+
+  it.each(
+    Object.keys(ACCOUNT_PROBLEM_CODES)
+      .filter((code) => examples[code] !== undefined)
+      .map((code) => [code] as const)
+  )('the %s problem example validates against Problem', (code) => {
+    const value = examples[code]?.value;
+    expect(value).toEqual(problemExample(code as AccountProblemCodeName));
+    const validate = validator.schema('Problem');
+    expect(validate(value), describeErrors(validate)).toBe(true);
+  });
 
   it('are checked, so a wrong example fails', () => {
     const validate = validator.schema('Passkey');

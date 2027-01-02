@@ -882,6 +882,9 @@ const accountSetupRecordSchema = z.strictObject({
  *   this one.
  * - `sessionIssuedAtMs`: when that session was issued, which the engine
  *   compares with the account's last disablement (#748).
+ * - `operationOf`: `account` for an approval of an operation on the person's own
+ *   account (#1665), which has an engine of its own; absent for an admin's. A
+ *   server from before it reads such a record as absent.
  */
 export const approvalRequestSchema = z.strictObject({
   realmId: z.uuid(),
@@ -890,6 +893,7 @@ export const approvalRequestSchema = z.strictObject({
   approverId: z.uuid(),
   sid: z.string().min(1).max(128),
   sessionIssuedAtMs: z.int().nonnegative(),
+  operationOf: z.literal('account').optional(),
 });
 
 export type ApprovalRequest = z.infer<typeof approvalRequestSchema>;

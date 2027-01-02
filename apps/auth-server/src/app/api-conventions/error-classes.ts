@@ -47,6 +47,7 @@ import { AccountAdministrationConflictError } from '../helpers/account-administr
 import { AccountDeletionConflictError } from '../helpers/account-deletion-errors';
 import {
   AccountFactorConflictError,
+  AccountNotVerifiedError,
   AddressChangeConflictError,
   AgentHandleConflictError,
   AgentOwnerDeletionError,
@@ -56,6 +57,7 @@ import {
   InvalidCodeError,
   InvalidCurrentPasswordError,
   LastCredentialError,
+  PasskeyRequiredError,
   SecondFactorRequiredError,
   SecurityLogReportConflictError,
   SelfDeletionConflictError,
@@ -642,6 +644,18 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   {
     errorClass: AgentOwnerDeletionError,
     code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A passkey approval of an account operation (#1665) the account cannot file:
+  // it is not verified, or it holds no passkey that approves.
+  {
+    errorClass: AccountNotVerifiedError,
+    code: 'account_not_verified',
+    oauthError: 'access_denied',
+  },
+  {
+    errorClass: PasskeyRequiredError,
+    code: 'passkey_required',
     oauthError: 'invalid_request',
   },
   // An agent's handle (#1664) that is taken in the realm, or fixed.

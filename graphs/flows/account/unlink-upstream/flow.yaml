@@ -111,22 +111,22 @@ states:
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:408
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:421
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:435
       - target: readingSession
         say: 'a fresh sign-in'
 
   readingSession:
     title: Read the browser session behind the token
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -135,22 +135,22 @@ states:
       FAIL.unavailable:
         target: service_unavailable.factors
         say: 'the database cannot answer'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:465
 
   checkingSession:
     title: Refuse a token whose session has ended
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
     always:
       - guard: sessionEnded
         target: insufficient_user_authentication.session_ended
         say: 'the session ended since the sign-in, or the token names none'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
       - target: readingFactors
         say: 'the session is live'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:467
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:479
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -162,12 +162,12 @@ states:
 
   checkingFactor:
     title: Ask for the account's strongest factor
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:493
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:505
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:544
       - target: unlinking
         say: 'the guard lets the request through'
 
@@ -319,19 +319,19 @@ assertions:
   - id: no-unlink-on-a-stale-sign-in
     never: 'unlinked and stale'
     say: 'A sign-in older than five minutes never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:435
   - id: no-unlink-from-an-ended-session
     never: 'unlinked and sessionEnded'
     say: 'A token whose browser session has ended never unlinks a sign-in'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
   - id: no-unlink-by-an-agent
     never: 'unlinked and delegated'
     say: 'An act-chain token never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:421
   - id: no-unlink-without-the-strongest-factor
     never: 'unlinked and weakerFactor'
     say: "Only a sign-in with the account's strongest factor unlinks"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:544
   - id: the-last-way-in-stays
     never: 'unlinked and lastWayIn'
     say: 'An unlink never leaves the account without a way to sign in'

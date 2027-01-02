@@ -7,7 +7,7 @@
  *
  * The generator reads the JSON Schema the contract uses, and refuses anything
  * else, so a construct it cannot type fails the generation instead of turning
- * into `unknown`:
+ * into `unknown` unseen:
  *
  * - `$ref` to `#/components/schemas/*`, `const`, `enum`, `x-extensible-enum`
  *   (a union of the known values and any other string);
@@ -16,7 +16,8 @@
  *   `if`/`then`), which constrain it without changing its type; `array` with
  *   `items`, `string`, `integer`, `number`, `boolean`, and a list of types
  *   with `null` (`['string', 'null']`, a nullable value);
- * - `{ "not": {} }`, a member that is never present, as `never`.
+ * - `{ "not": {} }`, a member that is never present, as `never`;
+ * - a description alone, a member of any shape, as `unknown`.
  *
  * Annotations and validation keywords (`pattern`, `maxLength`, `format`, `not`,
  * `writeOnly`, …) carry no type and are left to the server; the descriptions
@@ -139,6 +140,10 @@ const isNever = (schema: Schema) =>
     (keyword) => keyword === 'not' || keyword === 'description'
   );
 
+/** Whether `schema` says nothing but what the value is for: a value of any shape. */
+const isAnything = (schema: Schema) =>
+  typeof schema['description'] === 'string' && Object.keys(schema).length === 1;
+
 /** The TypeScript type of one JSON Schema `type` value. */
 function primitiveType(schema: Schema, type: unknown, at: string): string {
   switch (type) {
@@ -171,6 +176,7 @@ function primitiveType(schema: Schema, type: unknown, at: string): string {
 export function typeOf(schema: Schema, at: string): string {
   assertKnownKeywords(schema, at);
   if (isNever(schema)) return 'never';
+  if (isAnything(schema)) return 'unknown';
   if (typeof schema['$ref'] === 'string') return typeName(schema['$ref']);
   if ('const' in schema) return literal(schema['const']);
   if (Array.isArray(schema['enum']))

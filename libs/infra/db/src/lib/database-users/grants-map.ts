@@ -129,6 +129,12 @@ const I: readonly TablePrivilege[] = Object.freeze(['INSERT']);
 
 /** Every table of the schema, in name order, with the roles that hold anything on it. */
 export const TABLE_GRANTS: TableGrants = Object.freeze({
+  // A person's approvals of their own account operations (#1665): filed, read,
+  // withdrawn and used by the account API, on `api`, whose sweep closes the
+  // expired ones and deletes the old. The approval page, on `web`, reads and
+  // decides them through the functions of migration 0161 alone (FUNCTION_GRANTS
+  // below), and holds nothing here. Nor does `admin`: no admin reads one.
+  account_approvals: { api: SIUD },
   // Act-chain tokens issued to admins (#523): written in the transaction of
   // the admin operation that mints one, read by the account API (`api`) on
   // every call made with one. Written once: no role updates or deletes it.
@@ -843,6 +849,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_approval_deny"(uuid, uuid, integer, bigint)': ['web'],
   '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)':
     ['web'],
+  // The approval page of a person's own account operation (migration 0161,
+  // #1665): the approval without its nonce, the person's approval with a
+  // passkey the account holds, and their decline. Each finds the person's own
+  // alone. That the passkey signed for this approval is the web process's word.
+  '"account_approval_for_person"(uuid, uuid, uuid)': ['web'],
+  '"account_approval_approve"(uuid, uuid, uuid, text, bigint)': ['web'],
+  '"account_approval_decline"(uuid, uuid, uuid, bigint)': ['web'],
   // A webhook subscription's count of its finished events, which disables it
   // after WEBHOOK_DISABLE_AFTER_FAILURES failed ones in a row (migration
   // 0094, #538): the webhook route, on `delivery`, which holds no UPDATE on

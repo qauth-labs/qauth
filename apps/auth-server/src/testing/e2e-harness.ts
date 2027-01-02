@@ -547,6 +547,14 @@ export interface BootAuthServerOptions {
    */
   readonly approvalFactor?: AppOptions['approvalFactor'];
   /**
+   * Routes in the account API's own scope (#1665). Called once the boot reset the
+   * module registry, so it may import app modules. The app refuses it outside
+   * NODE_ENV=test.
+   */
+  readonly accountFixtureRoutes?: () => Promise<
+    NonNullable<AppOptions['accountFixtureRoutes']>
+  >;
+  /**
    * The OID4VP request key the default realm's key store holds from an
    * earlier boot (#546), as a PEM: the leaf key of the configured chain. The
    * harness boots once with `OID4VP_VERIFIER_SIGNING_KEY` set to it, which
@@ -854,6 +862,9 @@ export async function bootAuthServer(
     ...(options.approvalFactor === undefined
       ? {}
       : { approvalFactor: options.approvalFactor }),
+    ...(options.accountFixtureRoutes === undefined
+      ? {}
+      : { accountFixtureRoutes: await options.accountFixtureRoutes() }),
   });
   const { routes } = options;
   if (routes !== undefined) {

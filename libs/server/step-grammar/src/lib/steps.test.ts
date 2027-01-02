@@ -123,6 +123,21 @@ describe('the step grammar', () => {
     expectTypeOf<StepAnswer<'consent'>['remember']>().toEqualTypeOf<boolean>();
   });
 
+  it('takes whose operation an approval approves, and no other value (#1665)', () => {
+    expectTypeOf<StepParams<'approval'>['operationOf']>().toEqualTypeOf<
+      'admin' | 'account' | undefined
+    >();
+    const { params } = STEP_GRAMMAR.approval;
+    const options = STEPS.find((step) => step.name === 'approval')?.example.step
+      .params as object;
+    for (const operationOf of ['admin', 'account'])
+      expect(params.safeParse({ ...options, operationOf }).success).toBe(true);
+    expect(params.safeParse(options).success).toBe(true);
+    expect(params.safeParse({ ...options, operationOf: 'other' }).success).toBe(
+      false
+    );
+  });
+
   it('knows its step names and nothing else', () => {
     for (const name of STEP_NAMES) expect(isStepName(name)).toBe(true);
     for (const name of ['toString', '__proto__', 'Password', 'otp', '']) {

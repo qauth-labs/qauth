@@ -203,7 +203,13 @@ The caller is authenticated but may not perform the operation.
 
 **Code** `approval_required` · **Status** 403 · **Title** Approval required
 
-The admin operation is a security operation and runs only with a fresh approval bound to it. The request did not run.
+The operation runs only with a fresh approval bound to this exact request: an admin operation that is a security operation, or an account operation that asks for a passkey approval. The request did not run.
+
+## `account-not-verified`
+
+**Code** `account_not_verified` · **Status** 403 · **Title** Account not verified
+
+Only a verified account may do this, and the identity this account was created with is not proved (ADR-015 Decision 8). Nothing was stored.
 
 ## `delegated-token-refused`
 
@@ -234,6 +240,12 @@ The resource does not support the method.
 **Code** `conflict` · **Status** 409 · **Title** Conflict
 
 The request conflicts with the current state of the resource.
+
+## `passkey-required`
+
+**Code** `passkey_required` · **Status** 409 · **Title** Passkey required
+
+The operation is approved with a passkey, and the account holds none that can approve: none at all, or only ones added after a sign-in with the password alone, which cannot approve until their waiting time is over. Nothing was filed.
 
 ## `approval-unavailable`
 

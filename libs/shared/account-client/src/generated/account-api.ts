@@ -36,12 +36,15 @@ export interface Problem {
     | 'invalid_dpop_proof'
     | 'insufficient_user_authentication'
     | 'forbidden'
+    | 'approval_required'
+    | 'account_not_verified'
     | 'delegated_token_refused'
     | 'disabled_by_realm'
     | 'not_found'
     | 'conflict'
     | 'last_credential'
     | 'second_factor_required'
+    | 'passkey_required'
     | 'precondition_failed'
     | 'content_too_large'
     | 'unsupported_media_type'
@@ -781,6 +784,46 @@ export interface AgentSessionsEnd {
   lastTokenExpiresAt: string | null;
 }
 
+/** The call an approval is for. */
+export interface ApprovalRequest {
+  /** The operation to approve, by its `operationId`: one whose `x-qauth-approval` is `passkey`. */
+  operation: string;
+  /** Its path parameters, by name. */
+  params?: {
+    [key: string]: string;
+  };
+  /** Its query, by name. */
+  query?: {
+    [key: string]: string;
+  };
+  /** Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged. */
+  body?: unknown;
+}
+
+/** A person’s approval of one call of an operation. */
+export interface Approval {
+  /** The approval’s id, which the call names in `QAuth-Approval`. */
+  id: string;
+  /** The operation it is for. */
+  operation: string;
+  /** `pending`: it waits for the person. `approved`: the person approved it with a passkey, and the call may use it once. `declined`: the person declined it. `withdrawn`: it was taken back. `used`: the operation ran on it. `expired`: its time ran out unused. */
+  status:
+    | 'pending'
+    | 'approved'
+    | 'declined'
+    | 'withdrawn'
+    | 'used'
+    | 'expired';
+  /** QAuth’s approval page on the realm’s origin. The person opens it in any browser where they are signed in to the realm, on another device too. */
+  approvalUrl: string;
+  /** When it was filed. */
+  createdAt: string;
+  /** When it stops counting, used or not: 300 seconds after it was filed. */
+  expiresAt: string;
+  /** When the operation ran on it; `null` until then. */
+  usedAt: string | null;
+}
+
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
   /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes. */
@@ -1508,6 +1551,58 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.approvals.create': {
+    method: 'POST';
+    path: '/account/v1-rc.1/approvals';
+    request: { body: ApprovalRequest };
+    responses: {
+      201: Approval;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      409: Problem;
+      413: Problem;
+      415: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.approvals.get': {
+    method: 'GET';
+    path: '/account/v1-rc.1/approvals/{approvalId}';
+    request: { path: { approvalId: string } };
+    responses: {
+      200: Approval;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.approvals.withdraw': {
+    method: 'DELETE';
+    path: '/account/v1-rc.1/approvals/{approvalId}';
+    request: { path: { approvalId: string } };
+    responses: {
+      204: undefined;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      409: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.deletion.get': {
     method: 'GET';
     path: '/account/v1-rc.1/deletion';
@@ -2087,6 +2182,48 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.approvals.create': {
+    method: 'POST',
+    path: '/account/v1-rc.1/approvals',
+    pathPatterns: {},
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [201, 400, 401, 403, 404, 409, 413, 415, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.approvals.get': {
+    method: 'GET',
+    path: '/account/v1-rc.1/approvals/{approvalId}',
+    pathPatterns: {
+      approvalId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.approvals.withdraw': {
+    method: 'DELETE',
+    path: '/account/v1-rc.1/approvals/{approvalId}',
+    pathPatterns: {
+      approvalId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [204, 400, 401, 403, 404, 409, 421, 429, 500, 503],
+    emptyStatuses: [204],
+  },
   'account.deletion.get': {
     method: 'GET',
     path: '/account/v1-rc.1/deletion',
@@ -2573,6 +2710,39 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.agentTokens.revoke']>(
         options,
         OPERATIONS['account.agentTokens.revoke'],
+        request,
+        init
+      ),
+    /** File an approval: `account.approvals.create`. */
+    approvalsCreate: (
+      request: Operations['account.approvals.create']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.approvals.create']>(
+        options,
+        OPERATIONS['account.approvals.create'],
+        request,
+        init
+      ),
+    /** Read where an approval stands: `account.approvals.get`. */
+    approvalsGet: (
+      request: Operations['account.approvals.get']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.approvals.get']>(
+        options,
+        OPERATIONS['account.approvals.get'],
+        request,
+        init
+      ),
+    /** Withdraw an approval: `account.approvals.withdraw`. */
+    approvalsWithdraw: (
+      request: Operations['account.approvals.withdraw']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.approvals.withdraw']>(
+        options,
+        OPERATIONS['account.approvals.withdraw'],
         request,
         init
       ),

@@ -386,6 +386,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each rule, for whoever builds a sender. **No endpoint takes the event yet**, and QAuth sends none.
   [Agent action event](https://docs.qauth.dev/reference/agent-action-event/)
   lists the members and says which are only the sender's claim.
+- **An account operation can ask for a passkey approval of that exact call** ([#1665],
+  ADR-014 §13 and decision 15, ADR-015 Decisions 3, 8 and 10, ADR-019 Decision 7). Every
+  operation of the account API now says in `x-qauth-approval` whether it does: `none` or
+  `passkey`. **All say `none` so far**; the operations that need one come later. A call
+  without its approval answers `403` `approval_required` and changes nothing. With
+  `AUTHORITY_TREE_ENABLED` on, `POST /account/v1-rc.1/approvals` files one, and
+  `GET` and `DELETE /account/v1-rc.1/approvals/{approvalId}` read it and take it back. The
+  person approves or declines it at `/approvals/account/{approvalId}`, a page of QAuth's own,
+  and the call sent again with the id in `QAuth-Approval` uses it once. It counts for five
+  minutes, and only for that call: another path parameter, query or body, another person,
+  or a resource that changed since finds no approval. Only a verified account files and
+  answers one (`account_not_verified`), and only with a passkey that is not in its waiting
+  time (`passkey_required`): no password, one-time code or recovery code approves, and
+  neither does an admin or an agent. The body of the call is neither stored nor logged. The
+  account console files the approval, waits for it and goes on by itself. New events:
+  `user.approval_filed`, `user.approval_approved`, `user.approval_declined`,
+  `user.approval_withdrawn` and `user.approval_used`. Migration 0161 adds the table
+  `account_approvals` and three functions, and the new job `account-approval-sweep` needs
+  a grant of the `api` role, with the switch off too
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#passkey-approvals-of-account-operations)).
 - **A table for what agents did, and who may report it** ([#1678], ADR-014 §7, §9).
   `agent_actions` will hold each event that a resource server or a node of an Authority
   Tree reports, once: with its tree, its agent and its person from QAuth's own ledger, and
@@ -11775,6 +11795,7 @@ It adds migrations 0068 and 0069.
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1664]: https://github.com/qauth-labs/qauth/issues/1664
+[#1665]: https://github.com/qauth-labs/qauth/issues/1665
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1678]: https://github.com/qauth-labs/qauth/issues/1678
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679

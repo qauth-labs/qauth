@@ -151,6 +151,7 @@ export function appendQauthMigration(
  * leads a `CASCADE` there. A suite that writes them uses a realm id of its own.
  */
 export const QAUTH_DOMAIN_TABLES: readonly string[] = Object.freeze([
+  'account_approvals',
   'admin_act_sessions',
   'admin_approvals',
   'admin_grants',

@@ -264,6 +264,28 @@ sign-in your own token came from is never reportable: by its `sid`, or by its `a
 carries one, once the token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
 already issued from the reported session stay valid until they expire.
 
+## A passkey approval of one call
+
+An operation whose `x-qauth-approval` is `passkey` runs only once the person approved that exact
+call with a passkey. None does yet, and one that does is registered only while
+`AUTHORITY_TREE_ENABLED` is on. Without an approval it answers 403 `approval_required`, after every
+rule above, and changes nothing. To go on:
+
+1. Keep the call on your server: the path parameters, the query and the body, which may hold a key.
+2. File an approval for it, `POST /account/v1-rc.1/approvals`. 409 `passkey_required` means that the
+   person has to add a passkey first, and 403 `account_not_verified` that they have to confirm the
+   identity the account was created with.
+3. Check that the `approvalUrl` of the answer is on the realm's origin, and show it as a link. The
+   person may open it on another device. Do not open it for them: a page that asks for a passkey is
+   one the person went to.
+4. Read the approval every few seconds until its `status` is `approved`, then send the kept call
+   again, unchanged, with `QAuth-Approval: <the approval's id>`. It counts once, for five minutes
+   after it was filed.
+
+A call sent again that still answers `approval_required` no longer fits what was approved, such as
+when the resource changed meanwhile. Start again from the person's own action, not by itself. When
+the person gives up, take the approval back with `DELETE`.
+
 ## An admin acting for the person
 
 An admin who acts for a person holds an act-chain token, which only an approved security operation

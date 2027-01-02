@@ -3,6 +3,39 @@ schema: delurio-graph/0
 kind: domain
 id: qauth
 entities:
+  AccountApproval:
+    table: account_approvals
+    required: [id, realmId, userId, operationId, display, opHash, nonce, status, createdAt, expiresAt]
+    fields:
+      id: { type: string, format: uuid, column: { name: id, type: uuid, default: gen_random_uuid() } }
+      realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
+      userId: { type: string, format: uuid, column: { name: user_id, type: uuid } }
+      operationId: { type: string, maxLength: 128, column: { name: operation_id, type: varchar(128) } }
+      display: { column: { name: display, type: jsonb } }
+      opHash: { type: string, contentEncoding: base64, column: { name: op_hash, type: bytea } }
+      nonce: { type: string, contentEncoding: base64, column: { name: nonce, type: bytea } }
+      status: { type: string, maxLength: 16, default: pending, column: { name: status, type: varchar(16) } }
+      credentialId: { type: [string, "null"], maxLength: 1366, column: { name: credential_id, type: varchar(1366) } }
+      approvedAt: { type: [integer, "null"], column: { name: approved_at, type: bigint } }
+      createdAt: { type: integer, column: { name: created_at, type: bigint } }
+      expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
+      usedAt: { type: [integer, "null"], column: { name: used_at, type: bigint } }
+    refs:
+      realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
+      user: { fields: [userId, realmId], target: User, targetFields: [id, realmId], cardinality: many-to-one, onDelete: cascade }
+    indexes:
+      idx_account_approvals_closed_expiry: { fields: [expiresAt], where: "status in ('declined', 'withdrawn', 'used', 'expired')" }
+      idx_account_approvals_open_expiry: { fields: [expiresAt], where: "status in ('pending', 'approved')" }
+    checks:
+      account_approvals_display_object: "jsonb_typeof(display) = 'object'"
+      account_approvals_expires_after_created: "expires_at > created_at"
+      account_approvals_nonce_length: "octet_length(nonce) = 32"
+      account_approvals_op_hash_sha256: "octet_length(op_hash) = 32"
+      account_approvals_operation_id_not_empty: "operation_id <> ''"
+      account_approvals_passkey_when_approved: "(credential_id is null) = (approved_at is null) and (status not in ('approved', 'used') or credential_id is not null) and (status not in ('pending', 'declined') or credential_id is null) and credential_id is distinct from ''"
+      account_approvals_status: "status in ('pending', 'approved', 'declined', 'withdrawn', 'used', 'expired')"
+      account_approvals_used_exactly_when_used: "(status = 'used') = (used_at is not null)"
+    source: libs/infra/db/src/lib/schema/account-approvals.ts
   AdminActSession:
     table: admin_act_sessions
     required:

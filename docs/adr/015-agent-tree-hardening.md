@@ -14,8 +14,9 @@
 > owner's session routes of Decision 3 (#1713), the one call that ends every session
 > (Decisions 1 and 6, Question 12; #1727), what sign-out ends at the edge of a tree
 > (Decision 1, Question 1; #1726), Decision 1 (#1711 for a refresh family that
-> is revoked, #1725 for a client or an account that is deleted), and of Decision 2 the
-> cap (#1725) and the repeated refresh (#1729). Nothing else has shipped.
+> is revoked, #1725 for a client or an account that is deleted), of Decision 2 the
+> cap (#1725) and the repeated refresh (#1729), and Decisions 3, 6, 8 and 10 at the passkey
+> approval of an operation on a person's own account (#1665). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
@@ -320,6 +321,10 @@ refuses every tree token: root, node or leaf.**
   the other (#1712, #1713). A node's request uses the `DPoP` scheme, with its
   client authentication in the body: an assertion under decision 4, never a
   secret (question 2).
+- _Amended 2027-01-02 (#1665):_ filing, reading and withdrawing a passkey approval of
+  an operation on the person's own account are owner's routes of the account API too.
+  Each touches only what the token's `sub` filed. Approving and declining are no route
+  of it: they are on the approval page, which takes a browser session and no token.
 
 **Ancestors' `jkt` and `scope` reach the owner through the portal route.**
 ADR-014 §2 returns them only to the owner's portal and to a node of the same
@@ -411,6 +416,10 @@ it. A 429 mints, grants and revokes nothing.**
   account API. Every other call, an agent's among them, counts with the others of that
   API. The calls of one person wait for each other before they take a connection, and
   those that wait share one end, so that no limit does not mean the whole pool.
+- _Amended 2027-01-02 (#1665):_ the three routes of a person's passkey approval have counts
+  of their own: 1000 calls a minute from an address for each, and for each person 60 filings
+  an hour, 120 reads and 30 withdrawals a minute. The page has the limit of the
+  authorization endpoint.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.
@@ -471,7 +480,10 @@ _Decided 2026-10-06 (maintainer), with question 7. Amended 2026-10-23
 - binding an agent to a platform;
 - _Amended 2026-12-31:_ registering an agent-side transmitter (in v0.6) or an
   approval channel. A passkey may be registered, but it approves no agent's
-  request while the account is not verified (#1764).
+  request while the account is not verified (#1764);
+- _Amended 2027-01-02 (#1665):_ filing a passkey approval of an operation on the
+  person's own account, and answering one. That includes declining it: an account
+  whose owner is not proved decides nothing here. It can still withdraw one.
 
 **An account is verified when its primary identity is proved.** The primary
 identity is the credential that created the account. An explicit marker names
@@ -593,6 +605,10 @@ why. The same-machine case is a stated residual under T8.**
 **Why.** The maintainer rejected TOTP because an agent can fill in a form. A
 PIN typed into an operating-system prompt on the agent's machine is the same
 weakness. The recommendation is the most the protocol allows.
+
+_Amended 2027-01-02 (#1665):_ the page where a person approves an operation on their
+own account carries the recommendation too. A program on that machine could type the
+PIN there just as well.
 
 ### 11. No consent skip for an agent root
 

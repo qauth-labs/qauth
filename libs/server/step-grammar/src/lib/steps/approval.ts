@@ -15,12 +15,13 @@ import {
 import { webauthnResponse } from './shared';
 
 /**
- * The approval of a security operation (#617; ADR-019 Decision 7), as the
- * contract's `steps/approval.ts` defines it: the step of the approval page an
- * approval's `approvalUrl` opens. Only the Interaction API serves it.
+ * The approval of a security operation (#617; ADR-019 Decision 7), or of a
+ * change a person asked for on their own account (#1665), as the contract's
+ * `steps/approval.ts` defines it: the step of the approval page an approval's
+ * `approvalUrl` opens. Only the Interaction API serves it.
  */
 
-/** The operation id's shape: lower camelCase segments joined by `.`, as the admin API names them. */
+/** The operation id's shape: lower camelCase segments joined by `.`, as the admin API and the account API name them. */
 const OPERATION_ID_PATTERN = '^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$';
 
 /** How a display string of an approval reaches the page; see the contract. */
@@ -64,13 +65,17 @@ export const approval = defineStep({
       'required',
       'The server refuses an assertion without user verification.'
     ),
+    operationOf: closedEnum(
+      ['admin', 'account'],
+      'Whose operation is approved (#1665): `account` for a change the person asked for on their own account, `admin`, or absent, for a security operation of the admin API. The page chooses its words by it, as the operation itself is personal data.'
+    ).optional(),
   }),
   personal: object({
     operation: object(
       {
         id: matching(z.string().min(3).max(128), OPERATION_ID_PATTERN).meta({
           description:
-            'The operation id of the admin API, such as `keys.rotate`.',
+            'The operation’s id: of the admin API, such as `keys.rotate`, or, for a change of the person’s own account, of the account API (#1665).',
         }),
         headline: displayText(
           'server',
@@ -96,16 +101,16 @@ export const approval = defineStep({
           `The requester's words. ${ESCAPE_RULE}`
         ),
       },
-      'The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none.'
+      'The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none, and always for a change of the person’s own account.'
     ).optional(),
     ownRequest: z.boolean().meta({
       description:
-        'Whether the reader filed this request: its approval is then the requester’s own step-up.',
+        'Whether the reader filed this request: its approval is then the requester’s own step-up. Always `true` for a change of the person’s own account.',
     }),
     approvalsRequired: integer(
       1,
       2,
-      'How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies.'
+      'How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies. Always 1 for a change of the person’s own account.'
     ),
     approvalsGiven: integer(0, 1, 'How many it holds already.'),
   }),

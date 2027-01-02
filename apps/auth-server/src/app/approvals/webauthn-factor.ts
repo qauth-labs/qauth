@@ -14,6 +14,7 @@ import {
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
+import { isNewCredential } from '../helpers/new-factors';
 import { passkeyCeremonyOrigins } from '../helpers/webauthn-relying-party';
 import {
   approvalChallengeOf,
@@ -77,6 +78,14 @@ export interface WebAuthnApprovalFactorOptions {
   readonly challenges: WebAuthnChallengeStore;
   /** The WebAuthn provider over {@link challenges}; QAuth's own by default. */
   readonly provider?: Pick<WebAuthnProvider, 'startAuthentication' | 'verify'>;
+  /**
+   * Take no passkey that is still new (#1665): one bound after a sign-in with
+   * the password alone (#1064; ADR-017 Decision 8), until its window ends.
+   * Whoever holds only the password could bind one and approve with it. The
+   * admin API's factor leaves it out: its two-admin rule holds a changed account
+   * back itself.
+   */
+  readonly settledOnly?: boolean;
   readonly now?: () => number;
 }
 
@@ -127,7 +136,7 @@ export function createWebAuthnApprovalFactor(
   fastify: Pick<FastifyInstance, 'repositories' | 'log'>,
   options: WebAuthnApprovalFactorOptions
 ): ApprovalFactor {
-  const { challenges, purpose } = options;
+  const { challenges, purpose, settledOnly = false } = options;
   const provider = options.provider ?? createPasskeyProvider(challenges);
   const now = options.now ?? Date.now;
 
@@ -147,7 +156,8 @@ export function createWebAuthnApprovalFactor(
 
   /**
    * The passkeys `account` may approve with: its live `webauthn` credentials
-   * in its own realm, created under the realm's RP ID `rpId`.
+   * in its own realm, created under the realm's RP ID `rpId`, and with
+   * `settledOnly` none that is still new.
    */
   const passkeysOf = async (
     account: Approver,
@@ -163,6 +173,7 @@ export function createWebAuthnApprovalFactor(
     return rows.filter((row) => {
       if (row.realmId !== account.realmId) return false;
       if (row.disabledAt !== null && row.disabledAt !== undefined) return false;
+      if (settledOnly && isNewCredential(row, now())) return false;
       const data = webauthnCredentialDataSchema.safeParse(row.credentialData);
       return data.success && data.data.rp_id === rpId;
     });
@@ -218,6 +229,8 @@ export function createWebAuthnApprovalFactor(
       if (row.disabledAt !== null && row.disabledAt !== undefined) {
         return refuse('disabled-credential');
       }
+      if (settledOnly && isNewCredential(row, now()))
+        return refuse('new-credential');
 
       let claims: WebAuthnRawClaims;
       try {
@@ -279,6 +292,14 @@ export function createWebAuthnApprovalFactor(
     },
 
     async credentialsOf(account, read = {}) {
+      // The roles that serve an account approval read whole credentials, so this
+      // answers what a challenge takes (#1665).
+      if (settledOnly) {
+        const rpId = resolveRpId(await realmOf(account, read));
+        return (await passkeysOf(account, rpId, read)).map(
+          (row) => row.externalSub
+        );
+      }
       const rows =
         await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
           account.realmId,

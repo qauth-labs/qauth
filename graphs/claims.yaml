@@ -127,8 +127,9 @@ claims:
       { flows: [authority-tree.node-revocation] }
 
     # The sign-in pages: the Interaction API, and the addresses a browser opens.
-    GET /approvals/status: { flows: [core.approval] }
+    GET /approvals/status: { flows: [core.approval, core.account-approval] }
     GET /approvals/{realmId}/{approvalId}: { flows: [core.approval] }
+    GET /approvals/account/{approvalId}: { flows: [core.account-approval] }
     GET /device/status: { flows: [core.device-grant] }
     GET /device: { flows: [core.device-grant] }
     GET /interaction/v1-rc.0/account/status: { flows: [core.account-end] }
@@ -141,6 +142,7 @@ claims:
             core.logout,
             federation.upstream-link,
             federation.upstream-sign-in,
+            core.account-approval,
             core.approval,
             core.recovery-code,
             core.profile-completion,
@@ -166,6 +168,7 @@ claims:
           [
             core.consent,
             core.logout,
+            core.account-approval,
             core.approval,
             core.recovery-code,
             core.profile-completion,
@@ -204,6 +207,7 @@ claims:
             core.logout,
             federation.upstream-link,
             federation.upstream-sign-in,
+            core.account-approval,
             core.approval,
             core.recovery-code,
             core.profile-completion,
@@ -230,6 +234,7 @@ claims:
           [
             core.authorization,
             core.logout,
+            core.account-approval,
             core.approval,
             core.recovery-code,
             core.profile-completion,
@@ -361,6 +366,11 @@ claims:
       { flows: [authority-tree.change-agent] }
     POST /account/v1-rc.1/agents/{agentId}/deactivate: { resource: Agent }
     POST /account/v1-rc.1/agents/{agentId}/reactivate: { resource: Agent }
+    # The passkey approvals of a person's own operations, under the same switch. The read and the withdrawal have no steps.
+    POST /account/v1-rc.1/approvals: { flows: [authority-tree.file-approval] }
+    GET /account/v1-rc.1/approvals/{approvalId}: { resource: AccountApproval }
+    DELETE /account/v1-rc.1/approvals/{approvalId}:
+      { resource: AccountApproval }
     # The sessions of agents that act for a person, under the same switch. The three reads have no steps.
     GET /account/v1-rc.1/agent-sessions: { resource: AgentTokenLedger }
     GET /account/v1-rc.1/agent-sessions/{treeId}: { resource: AgentTokenLedger }
@@ -1028,6 +1038,7 @@ claims:
             core.account-setup,
             core.consent,
             core.device-grant,
+            core.account-approval,
             core.approval,
             core.logout,
             federation.upstream-sign-in,
@@ -1044,6 +1055,7 @@ claims:
           [
             core.authorization,
             core.logout,
+            core.account-approval,
             core.approval,
             core.device-grant,
             core.admin-enrolment,

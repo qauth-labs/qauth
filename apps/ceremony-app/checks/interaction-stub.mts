@@ -148,6 +148,10 @@
  *   first after a refused passkey; `APPROVAL_EXPIRED_ID`, a request whose
  *   time ran out as its page loaded. Each read expires five minutes after it
  *   is made, the expired one a second before.
+ * - The approval of a change the person asked for on their own account
+ *   (#1665): `ACCOUNT_APPROVAL_ID`, more rights for their AI agent;
+ *   `ACCOUNT_APPROVAL_REFUSED_ID`, the same after a refused passkey; and
+ *   `ACCOUNT_APPROVAL_EXPIRED_ID`, one whose time ran out as its page loaded.
  * - The admin enrolment (#622): `ADMIN_ENROLMENT_ID`, the step a right
  *   enrolment token starts, and `ADMIN_ENROLMENT_REFUSED_ID`, the same after
  *   a refused passkey.
@@ -279,7 +283,8 @@
  *   approves; each leads to the error page's `approval_finished` with its
  *   result. A wrong passkey leads to `APPROVAL_REFUSED_ID`; `approve`
  *   without a response, `deny` with one and any other decision are refused
- *   (`400`).
+ *   (`400`). One of the person's own account (#1665) ends the same way with
+ *   `operation_of=account`, its wrong passkey at `ACCOUNT_APPROVAL_REFUSED_ID`.
  * - The admin enrolment (#622): `POST /auth/admin-enrolment` (the auth
  *   server's start, which the front sends here) takes a form post from the
  *   front's origin alone (`403` otherwise): the token
@@ -672,6 +677,17 @@ export const APPROVAL_REFUSED_ID =
 export const APPROVAL_EXPIRED_ID =
   'YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN';
 
+/**
+ * The approval of a change the person asked for on their own account (#1665), the same after a
+ * refused passkey, and one that expired as its page loaded.
+ */
+export const ACCOUNT_APPROVAL_ID =
+  'YWNjb3VudC1hcHByb3ZhbC1vd24tY2hhbmdlLTMyYnk';
+export const ACCOUNT_APPROVAL_REFUSED_ID =
+  'YWNjb3VudC1hcHByb3ZhbC1yZWZ1c2VkLXBhc3NrZXk';
+export const ACCOUNT_APPROVAL_EXPIRED_ID =
+  'YWNjb3VudC1hcHByb3ZhbC1leHBpcmVkLXJlcXVlc3Q';
+
 /** The admin enrolment's step (#622), and the same after a refused passkey. */
 export const ADMIN_ENROLMENT_ID = 'YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24';
 export const ADMIN_ENROLMENT_REFUSED_ID =
@@ -1004,6 +1020,9 @@ const ASSERTION_PARAMS = {
   timeout: 300000,
   userVerification: 'required',
 };
+
+/** The params of an approval of a change of the person's own account (#1665). */
+const ACCOUNT_APPROVAL_PARAMS = { ...ASSERTION_PARAMS, operationOf: 'account' };
 
 /** A registration ceremony's creation options, as the engine makes them (`webauthn_create`). */
 const CREATION_OPTIONS = {
@@ -1993,6 +2012,23 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
       trace_id: TRACE_ID,
     }),
   ],
+  ...[ACCOUNT_APPROVAL_ID, ACCOUNT_APPROVAL_EXPIRED_ID].map(
+    (id) =>
+      [
+        id,
+        stepRead('approval', 'enabled', [], {
+          params: { [APPROVAL]: ACCOUNT_APPROVAL_PARAMS },
+        }),
+      ] as const
+  ),
+  [
+    ACCOUNT_APPROVAL_REFUSED_ID,
+    stepRead('approval', 'enabled', [], {
+      params: { [APPROVAL]: ACCOUNT_APPROVAL_PARAMS },
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
+  ],
   [
     ADMIN_ENROLMENT_ID,
     stepRead('admin_enrolment', 'enabled', [], {
@@ -2086,6 +2122,9 @@ const APPROVAL_TIME_LEFT: ReadonlyMap<string, number> = new Map([
   [APPROVAL_OWN_ID, 300_000],
   [APPROVAL_REFUSED_ID, 300_000],
   [APPROVAL_EXPIRED_ID, -1_000],
+  [ACCOUNT_APPROVAL_ID, 300_000],
+  [ACCOUNT_APPROVAL_REFUSED_ID, 300_000],
+  [ACCOUNT_APPROVAL_EXPIRED_ID, -1_000],
 ]);
 
 /** `read`, a device's confirmation, as if the device had asked a little over two minutes ago. */
@@ -2147,6 +2186,22 @@ const KEY_ROTATION = {
     { label: 'Key', value: 'signing-1' },
     { label: 'Retire the old key after', value: '7 days', before: '30 days' },
     { label: 'Comment', value: '', before: 'Yearly rotation' },
+  ],
+};
+
+/**
+ * The change the stub's account approvals approve (#1665): a person lets their AI agent do more,
+ * with a scope, a location and an action added, and a limit it raises.
+ */
+const AGENT_CEILING_RAISE = {
+  id: 'account.agents.rootCeiling.raise',
+  headline: 'Let your agent release-bot do more',
+  fields: [
+    { label: 'Agent', value: 'release-bot' },
+    { label: 'Scope added', value: 'repo:write' },
+    { label: 'Location added', value: 'https://api.example.com/releases' },
+    { label: 'Action added', value: 'publish' },
+    { label: 'Longest run', value: '8 hours', before: '1 hour' },
   ],
 };
 
@@ -2373,6 +2428,23 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
       approvalsGiven: 0,
     },
   ],
+  // A change of the person's own account (#1665): they asked, and no one else approves.
+  ...[
+    ACCOUNT_APPROVAL_ID,
+    ACCOUNT_APPROVAL_REFUSED_ID,
+    ACCOUNT_APPROVAL_EXPIRED_ID,
+  ].map(
+    (id) =>
+      [
+        id,
+        {
+          operation: AGENT_CEILING_RAISE,
+          ownRequest: true,
+          approvalsRequired: 1,
+          approvalsGiven: 0,
+        },
+      ] as const
+  ),
   ...[ADMIN_ENROLMENT_ID, ADMIN_ENROLMENT_REFUSED_ID].map(
     (id) =>
       [
@@ -2706,9 +2778,19 @@ function setupOutcome(
   return { kind: 'go', location: page(INTERACTION_ID) };
 }
 
-/** The realm's error page as the auth server names how an approval ended (#622). */
-const approvalEnd = (result: 'approved' | 'denied' | 'cancelled') =>
-  `/ui/error?code=approval_finished&trace_id=stub-api-trace&result=${result}`;
+/** Whether `read` asks for the approval of a change of the person's own account (#1665). */
+const approvesOwnChange = (read: StepRead) =>
+  (read['params'] as Record<string, { operationOf?: string }>)[APPROVAL]
+    ?.operationOf === 'account';
+
+/** The realm's error page as the auth server names how the approval `read` asks for ended (#622). */
+const approvalEnd = (
+  read: StepRead,
+  result: 'approved' | 'denied' | 'cancelled'
+) =>
+  `/ui/error?code=approval_finished&trace_id=stub-api-trace&result=${result}${
+    approvesOwnChange(read) ? '&operation_of=account' : ''
+  }`;
 
 /** The realm's error page as the auth server names how an admin enrolment ended (#622). */
 const enrolmentEnd = (enrolled: boolean) =>
@@ -2729,14 +2811,21 @@ function approvalOutcome(
   const decision = answer['decision'];
   const response = answer['webauthn_response'];
   if (decision === 'deny' && response === undefined) {
-    return { kind: 'go', location: approvalEnd('denied') };
+    return { kind: 'go', location: approvalEnd(read, 'denied') };
   }
   if (decision !== 'approve' || response === undefined)
     return { kind: 'problem', status: 400 };
   if (!passkeyRight({ ...read, step: WEBAUTHN_GET }, answer)) {
-    return { kind: 'go', location: page(APPROVAL_REFUSED_ID) };
+    return {
+      kind: 'go',
+      location: page(
+        approvesOwnChange(read)
+          ? ACCOUNT_APPROVAL_REFUSED_ID
+          : APPROVAL_REFUSED_ID
+      ),
+    };
   }
-  return { kind: 'go', location: approvalEnd('approved') };
+  return { kind: 'go', location: approvalEnd(read, 'approved') };
 }
 
 /** The members an admin enrolment's answer takes (#622): the step's answer is closed. */
@@ -3297,9 +3386,8 @@ function refusedFormPage(
   return undefined;
 }
 
-/** Where the cancel of a step that ends on the realm's error page leads (#622). */
+/** Where the cancel of a step that ends on the realm's error page leads (#622); an approval's is `approvalEnd`. */
 const CANCELLED_PAGES: ReadonlyMap<string, string> = new Map([
-  [APPROVAL, approvalEnd('cancelled')],
   [ADMIN_ENROLMENT, enrolmentEnd(false)],
   // A link's alone: a sign-in's wait offers no cancel, but another way to sign in (#620).
   [WALLET_LINK, accountEnd('cancelled')],
@@ -3319,7 +3407,10 @@ async function cancel(
   const fields = new URLSearchParams(await bodyOf(request));
   if (fields.get('csrf') !== CSRF)
     return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
-  const ended = CANCELLED_PAGES.get(read.step);
+  const ended =
+    read.step === APPROVAL
+      ? approvalEnd(read, 'cancelled')
+      : CANCELLED_PAGES.get(read.step);
   if (ended !== undefined) {
     response.writeHead(303, { location: ended, 'cache-control': 'no-store' });
     response.end();

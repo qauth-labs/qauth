@@ -1,0 +1,98 @@
+# The hand-written overlay of AccountApproval, the account_approvals table (ADR-014 Decisions 15 and 17, ADR-019 Decision
+# 7, #1665): a person's passkey approval of one call of an operation on their own account. The entity and its fields are
+# generated from the Drizzle schema (#563); an overlay only adds to them (#564). This one marks its secret, says who may
+# do what on the account API, and gives the writes the flows invoke.
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+entities:
+  AccountApproval:
+    fields:
+      # 32 random bytes the server draws and keeps: with it, a copy of the row would let someone test guesses of the
+      # call's body, a key in it included, against opHash. A closed approval holds 32 others.
+      nonce: { sensitivity: credential }
+      opHash:
+        note: 'not secret: the digest of the call, blinded by nonce; the passkey signs over it'
+
+policies:
+  # The account API's approvals, while AUTHORITY_TREE_ENABLED is on. An act-chain token and a token of a tree are
+  # refused, the read included: no admin and no agent asks in the person's name.
+  - actor: account
+    needs: qauth:account:read
+    where: "AccountApproval.userId = caller: another person's approval reads as one that does not exist"
+    read: [AccountApproval] # its id, operation, status and times: neither the hash nor the text
+    source: apps/auth-server/src/app/routes/account/approvals.ts:181
+  - actor: account
+    needs: qauth:account:write
+    where: 'AccountApproval.userId = caller: the person is the sub of the token, never a value of the request'
+    write: [AccountApproval]
+    do: [AccountApproval.file, AccountApproval.use]
+    source: apps/auth-server/src/app/routes/account/approvals.ts:159
+
+actions:
+  AccountApproval.file:
+    source: apps/auth-server/src/app/account-approvals/filing.ts:152
+    body:
+      type: object
+      required: [realmId, userId, operationId, display, opHash]
+      properties:
+        realmId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        operationId: { type: string }
+        display: { type: object } # what QAuth's renderer made of the call: a title and lines
+        opHash: { type: string } # the SHA-256 of the whole call, with a nonce of the server
+    result: { returns: AccountApproval }
+    sideEffects:
+      - 'in one transaction, the approval is written, pending for five minutes, and user.approval_filed is recorded'
+    note: No part of the call is stored. A body may be a key.
+
+  AccountApproval.use:
+    source: apps/auth-server/src/app/account-approvals/gate.ts:207
+    body:
+      type: object
+      required: [realmId, userId, id, opHash]
+      properties:
+        realmId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+        opHash: { type: string }
+    result: { returns: AccountApproval }
+    sideEffects:
+      - >-
+        in the transaction of the operation, the account's row and the row the operation changes are locked, the
+        approval becomes used, and user.approval_used is recorded; what rolls the operation back gives the approval back
+    note: >-
+      It uses nothing when the account was deleted since its token was checked, when the row is gone or at another
+      version, when the approval is no longer approved and unexpired, or when the passkey that gave it was removed or
+      disabled since.
+
+  AccountApproval.approve:
+    source: apps/auth-server/src/app/account-approvals/answer.ts:192
+    body:
+      type: object
+      required: [realmId, userId, id, credentialId]
+      properties:
+        realmId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+        credentialId: { type: string } # the passkey whose assertion the page's server verified
+    result: { returns: AccountApproval }
+    sideEffects:
+      - 'in one transaction, the approval becomes approved with the passkey named, and user.approval_approved is recorded'
+    note: >-
+      The page's server writes through a function of migration 0161, which names the person, checks that the approval is
+      pending and unexpired, and takes only a live passkey of the account that is past its waiting time.
+
+  AccountApproval.decline:
+    source: apps/auth-server/src/app/account-approvals/answer.ts:217
+    body:
+      type: object
+      required: [realmId, userId, id]
+      properties:
+        realmId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+    result: { returns: AccountApproval }
+    sideEffects:
+      - 'in one transaction, the approval becomes declined for good, and user.approval_declined is recorded'

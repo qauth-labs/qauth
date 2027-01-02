@@ -1,4 +1,7 @@
-import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS } from './identifiers';
+import {
+  APPROVAL_LIFETIME_SECONDS,
+  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+} from './identifiers';
 import { NOTICE_NAMES } from './notices';
 import {
   ACCOUNT_PROBLEM_CODES,
@@ -1530,6 +1533,92 @@ export const agentSessionsEndSchema = object(
   },
   ['endedSessions', 'endedNodes', 'lastTokenExpiresAt'],
   'What the end of everything ended.'
+);
+
+// ---------------------------------------------------------------------------
+// Approvals
+// ---------------------------------------------------------------------------
+
+const operationId = (description: string): JsonSchema => ({
+  type: 'string',
+  minLength: 1,
+  maxLength: 128,
+  pattern: '^account(?:\\.[a-z][A-Za-z]*)+$',
+  description,
+});
+
+/** The most path parameters or query members an approval names. */
+const APPROVED_MEMBERS = 32;
+
+/** The path parameters or the query of the call an approval is for, as its URL carries them. */
+const urlMembers = (description: string): JsonSchema =>
+  map(
+    {
+      type: 'string',
+      minLength: 1,
+      maxLength: 128,
+      pattern: '^[A-Za-z][A-Za-z0-9_]*$',
+      description: 'The name.',
+    },
+    {
+      type: 'string',
+      minLength: 1,
+      maxLength: 2048,
+      // Printable ASCII without a space and without markup brackets.
+      pattern: '^[!-;=?-~]+$',
+      description: 'The value, decoded.',
+    },
+    APPROVED_MEMBERS,
+    description
+  );
+
+export const approvalRequestSchema = closedObject(
+  {
+    operation: operationId(
+      'The operation to approve, by its `operationId`: one whose `x-qauth-approval` is `passkey`.'
+    ),
+    params: urlMembers('Its path parameters, by name.'),
+    query: urlMembers('Its query, by name.'),
+    // Of any shape: the operation's own schema is what it has to pass.
+    body: {
+      description:
+        'Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged.',
+    },
+  },
+  ['operation'],
+  'The call an approval is for.'
+);
+
+export const approvalSchema = object(
+  {
+    id: uuid('The approval’s id, which the call names in `QAuth-Approval`.'),
+    operation: operationId('The operation it is for.'),
+    status: closedEnum(
+      ['pending', 'approved', 'declined', 'withdrawn', 'used', 'expired'],
+      '`pending`: it waits for the person. `approved`: the person approved it with a passkey, and the call may use it once. `declined`: the person declined it. `withdrawn`: it was taken back. `used`: the operation ran on it. `expired`: its time ran out unused.'
+    ),
+    approvalUrl: absoluteUri(
+      2048,
+      'QAuth’s approval page on the realm’s origin. The person opens it in any browser where they are signed in to the realm, on another device too.'
+    ),
+    createdAt: dateTime('When it was filed.'),
+    expiresAt: dateTime(
+      `When it stops counting, used or not: ${APPROVAL_LIFETIME_SECONDS} seconds after it was filed.`
+    ),
+    usedAt: nullable(
+      dateTime('When the operation ran on it; `null` until then.')
+    ),
+  },
+  [
+    'id',
+    'operation',
+    'status',
+    'approvalUrl',
+    'createdAt',
+    'expiresAt',
+    'usedAt',
+  ],
+  'A person’s approval of one call of an operation.'
 );
 
 // ---------------------------------------------------------------------------

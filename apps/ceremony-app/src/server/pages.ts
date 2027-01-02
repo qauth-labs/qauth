@@ -289,13 +289,16 @@ function shownHost(value: string | null): string | undefined {
  * Which page `/ui/error` shows for its query (#708, #1374, #622): the code,
  * and for a finished sign-out whether the browser is signed out and of how
  * many accounts; for a finished approval how it ended, and for a refused one
- * whether the browser was signed in; for a finished admin enrolment whether
+ * whether the browser was signed in, each in the words of a change the person
+ * asked for on their own account where `operation_of` says so, with what the
+ * account lacks (#1665); for a finished admin enrolment whether
  * the passkey was stored; for a device's code entry, and for an account
  * ceremony no app started (#709), how it ended. Every other code, and a code
  * whose facts are missing or not ones the contract gives, shows the general
  * page.
  */
 function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
+  const ofAccount = query.get(ERROR_PAGE_PARAMETER.operationOf) === 'account';
   switch (query.get(ERROR_PAGE_PARAMETER.code)) {
     case ERROR_PAGE_CODE.interactionExpired:
       return 'ended';
@@ -318,11 +321,13 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
     case ERROR_PAGE_CODE.approvalFinished:
       switch (query.get(ERROR_PAGE_PARAMETER.result)) {
         case 'approved':
-          return 'approval-approved';
+          return ofAccount ? 'account-approval-approved' : 'approval-approved';
         case 'denied':
-          return 'approval-denied';
+          return ofAccount ? 'account-approval-denied' : 'approval-denied';
         case 'cancelled':
-          return 'approval-cancelled';
+          return ofAccount
+            ? 'account-approval-cancelled'
+            : 'approval-cancelled';
         default:
           return 'nothing-to-continue';
       }
@@ -354,10 +359,20 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
         default:
           return 'nothing-to-continue';
       }
-    case ERROR_PAGE_CODE.approvalRefused:
-      return query.get(ERROR_PAGE_PARAMETER.signedIn) === 'false'
-        ? 'approval-sign-in'
-        : 'approval-refused';
+    case ERROR_PAGE_CODE.approvalRefused: {
+      const signedOut = query.get(ERROR_PAGE_PARAMETER.signedIn) === 'false';
+      if (!ofAccount)
+        return signedOut ? 'approval-sign-in' : 'approval-refused';
+      if (signedOut) return 'account-approval-sign-in';
+      switch (query.get(ERROR_PAGE_PARAMETER.reason)) {
+        case 'passkey_required':
+          return 'account-approval-no-passkey';
+        case 'account_not_verified':
+          return 'account-approval-not-verified';
+        default:
+          return 'account-approval-refused';
+      }
+    }
     case ERROR_PAGE_CODE.adminEnrolmentFinished: {
       const enrolled = query.get(ERROR_PAGE_PARAMETER.enrolled);
       if (enrolled === 'true') return 'admin-enrolled';

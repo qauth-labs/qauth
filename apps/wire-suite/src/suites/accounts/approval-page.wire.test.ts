@@ -65,10 +65,13 @@ describe('[GET /approvals/{realmId}/{approvalId}] ADR-019 Decision 7 — a link 
 
 describe('[GET /approvals/status] ADR-019 Decision 7 — the page an approval ends on', () => {
   /** The page for `result`, as a browser sent to it opens it. */
-  async function statusPage(result?: string): Promise<string> {
+  async function statusPage(
+    result?: string,
+    more: Readonly<Record<string, string>> = {}
+  ): Promise<string> {
     const response = await call(
       'GET /approvals/status',
-      result === undefined ? {} : { query: { result } }
+      result === undefined ? {} : { query: { result, ...more } }
     );
     const body = await response.text();
     expect(response.status, body.slice(0, 500)).toBe(200);
@@ -93,5 +96,34 @@ describe('[GET /approvals/status] ADR-019 Decision 7 — the page an approval en
     const refused = await statusPage('refused');
     expect(await statusPage()).toBe(refused);
     expect(await statusPage('APPROVED')).toBe(refused);
+  });
+
+  it('speaks of the person’s own account with operation_of=account, and of what it lacks for a refusal (#1665)', async () => {
+    const account = (result: string, more: Record<string, string> = {}) =>
+      statusPage(result, { operation_of: 'account', ...more });
+    const refused = await account('refused');
+    for (const [page, title] of [
+      [await account('approved'), 'Your approval is recorded'],
+      [await account('denied'), 'The change is declined'],
+      [await account('cancelled'), 'Nothing was decided'],
+      [refused, 'This approval link cannot be used'],
+      [
+        await account('refused', { reason: 'passkey_required' }),
+        'You need a passkey to approve this',
+      ],
+      [
+        await account('refused', { reason: 'account_not_verified' }),
+        'Your account is not verified',
+      ],
+    ] as const) {
+      expect(page).toContain(title);
+      expect(page).not.toMatch(/admin/i);
+    }
+    // A reason that is none of the two says nothing, and is never repeated.
+    expect(await account('refused', { reason: '<b>paid</b>' })).toBe(refused);
+    // Another value of operation_of is an admin's page, as none is.
+    expect(await statusPage('denied', { operation_of: 'other' })).toBe(
+      await statusPage('denied')
+    );
   });
 });

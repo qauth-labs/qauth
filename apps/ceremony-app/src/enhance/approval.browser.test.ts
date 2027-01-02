@@ -48,14 +48,14 @@ const OPERATION = {
  * The screen's page, as the server renders it, with the script run on it; with `skew`, in a
  * browser whose clock is that many milliseconds ahead of the server's.
  */
-function run(personal: unknown, skew = 0): void {
+function run(personal: unknown, skew = 0, interaction = READ): void {
   document.documentElement.lang = 'en';
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
       locale: 'en',
       children: createElement(ApprovalScreen, {
         interactionId: ID,
-        interaction: READ,
+        interaction,
       }),
     })
   );
@@ -152,6 +152,61 @@ describe('the approval script (#622)', () => {
     expect(
       shown('[data-approval-count]').map((el) => el.dataset['approvalCount'])
     ).toEqual(['1-0']);
+  });
+
+  it('draws a change of the person’s own account the same way, with no one else named (#1665)', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const own: Interaction = {
+      ...READ,
+      params: {
+        [APPROVAL]: {
+          challenge: 'c3R1Yi1wYXNza2V5LWNoYWxsZW5nZS1vZi0zMi1ieXQ',
+          rpId: 'localhost',
+          timeout: 300000,
+          userVerification: 'required',
+          operationOf: 'account',
+        },
+      },
+    };
+    run(
+      {
+        operation: {
+          id: 'account.agents.rootCeiling.raise',
+          headline: 'Let your agent release-bot do more',
+          fields: [
+            { label: 'Scope added', value: 'repo:write' },
+            { label: 'Longest run', value: '8 hours', before: '1 hour' },
+          ],
+        },
+        ownRequest: true,
+        approvalsRequired: 1,
+        approvalsGiven: 0,
+      },
+      0,
+      own
+    );
+    expect(approve().disabled).toBe(true);
+    await settle();
+
+    expect(one('operation').hidden).toBe(false);
+    expect(one('pending').hidden).toBe(true);
+    expect(one('failed').hidden).toBe(true);
+    expect(one('headline').textContent).toBe(
+      'Let your agent release-bot do more'
+    );
+    expect(one('fields').textContent).toContain('Before: 1 hour');
+    expect(one('note').hidden).toBe(true);
+    expect(shown('[data-approval-own]').map((el) => el.textContent)).toEqual([
+      'You asked for this change. Approving it confirms that the request is yours.',
+    ]);
+    expect(shown('[data-approval-count]')).toEqual([]);
+    expect(approve().disabled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(270_000);
+    expect(one('expired').hidden).toBe(false);
+    expect(one('expired').textContent).toContain('start again');
+    expect(approve().disabled).toBe(true);
+    expect(document.body.textContent).not.toMatch(/admin/i);
   });
 
   it('shows its error state and keeps Approve disabled when the read brought no operation', async () => {

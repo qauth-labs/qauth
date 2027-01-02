@@ -381,7 +381,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
 
   /** A call to the account API with `token` under the `DPoP` scheme, with a proof of its key. */
   async function accountCall(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     token: string,
     options: {
@@ -709,7 +709,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
       delete process.env['AUTHORITY_TREE_ENABLED'];
     });
 
-    it('is refused on each route of the person’s agent sessions, which are no admin’s', async () => {
+    it('is refused on each route of the person’s agent sessions and approvals, which are no admin’s', async () => {
       const { accessToken } = await actChainToken({
         scopes: [ACCOUNT_READ, ACCOUNT_WRITE],
       });
@@ -719,6 +719,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
       );
       const id = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
       const sessions = '/account/v1-rc.1/agent-sessions';
+      const approvals = '/account/v1-rc.1/approvals';
       for (const [method, path] of [
         ['GET', sessions],
         ['GET', `${sessions}/${id}`],
@@ -726,6 +727,9 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
         ['POST', `${sessions}/${id}/revoke`],
         ['POST', `/account/v1-rc.1/agent-tokens/${id}/revoke`],
         ['POST', `${sessions}/revoke-all`],
+        ['POST', approvals],
+        ['GET', `${approvals}/${id}`],
+        ['DELETE', `${approvals}/${id}`],
       ] as const) {
         const response = await accountCall(method, path, accessToken);
         expect(response.statusCode, `${method} ${path}`).toBe(403);

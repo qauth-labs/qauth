@@ -65,9 +65,10 @@ import {
 import { UnsupportedMediaTypeError } from '../helpers/api-request-errors';
 import {
   type ApprovalAnswer,
+  type ApprovalEnding,
+  approvalEnding,
   approvalEndUrl,
   approvalPersonalData,
-  type ApprovalResult,
   decideApproval,
 } from '../helpers/approval-page';
 import { withoutAction } from '../helpers/authorization-actions';
@@ -936,7 +937,7 @@ async function decideAnswer(
       result: Exclude<AdminEnrolmentResult, 'cancelled'>
     ) => void;
     /** How an approval's answer ended it (#617), for the page it ends on. */
-    readonly approval: (result: Exclude<ApprovalResult, 'cancelled'>) => void;
+    readonly approval: (result: Exclude<ApprovalEnding, 'cancelled'>) => void;
     /** How an account set-up's answer ended it (#1388), for where the browser goes. */
     readonly accountSetup: (
       result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
@@ -986,7 +987,7 @@ async function decideAnswer(
     );
   }
   if (state.purpose === 'approval') {
-    // An admin's approval of a security operation (#617) runs no engine
+    // An approval, an admin's (#617) or a person's own (#1665), runs no engine
     // round: its one step gives or declines the approval, and nobody signs in.
     const read = readAnswer(state.step, answer);
     return decideApproval(
@@ -1643,7 +1644,7 @@ export default async function (fastify: FastifyInstance) {
       let adminEnrolment:
         | Exclude<AdminEnrolmentResult, 'cancelled'>
         | undefined;
-      let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
+      let approval: Exclude<ApprovalEnding, 'cancelled'> | undefined;
       let accountSetup:
         | Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
         | undefined;
@@ -2056,7 +2057,11 @@ export default async function (fastify: FastifyInstance) {
                   adminEnrolmentEndUrl(fastify, request, 'cancelled')
                 : result.purpose === 'approval'
                   ? // Nothing was decided: the approval stays pending until it expires (#617).
-                    approvalEndUrl(fastify, request, 'cancelled')
+                    approvalEndUrl(
+                      fastify,
+                      request,
+                      approvalEnding(result.request, 'cancelled')
+                    )
                   : result.purpose === 'device'
                     ? // Nothing was decided: the user code works until it expires (#660).
                       cancelDeviceInteraction(fastify, request)

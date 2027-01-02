@@ -257,9 +257,6 @@ export function createConsoleHandler(
   const makeNonce = options.newNonce ?? newNonce;
   const locales = options.locales ?? installedLocales();
   const { auth } = options;
-  const runner: ActionRunner = createActionRunner({
-    actions: options.actions ?? ACCOUNT_ACTIONS,
-  });
   const signInLimit = options.signInLimit ?? createSignInLimit();
   const callbackLimit = options.callbackLimit ?? createSignInLimit();
   const languages = options.languages ?? createLanguageChoices();
@@ -271,6 +268,10 @@ export function createConsoleHandler(
     realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin
       ? []
       : [realmOrigin];
+  const runner: ActionRunner = createActionRunner({
+    actions: options.actions ?? ACCOUNT_ACTIONS,
+    ...(realmOrigin === undefined ? {} : { realmOrigin }),
+  });
 
   /**
    * The language `person` chose, read only where there is a choice. A session

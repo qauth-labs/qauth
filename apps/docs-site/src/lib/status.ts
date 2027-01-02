@@ -603,6 +603,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'AUTHORITY_TREE_ENABLED', default: 'off' },
   },
   {
+    id: 'account-operation-approval',
+    feature: 'Passkey approval of an account operation',
+    state: 'partial',
+    summary:
+      'Built (#1665): an operation of the account API can ask for the person’s passkey approval of that exact call, and its contract says so in `x-qauth-approval`. The caller files the approval, the person approves or declines it on QAuth’s own page, and the repeated call uses it once, within five minutes. Only a verified account files and answers one, and no password, one-time code, recovery code, admin or agent can approve. The account console runs the whole round by itself. No operation asks for one yet. Open: the first one, which raises an agent’s root ceiling (#1723).',
+    flag: { name: 'AUTHORITY_TREE_ENABLED', default: 'off' },
+  },
+  {
     id: 'openid-certification',
     feature: 'OpenID Foundation certification',
     state: 'planned',

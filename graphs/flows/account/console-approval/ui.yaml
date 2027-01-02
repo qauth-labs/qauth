@@ -1,0 +1,217 @@
+# What a page of the account console shows while a change waits for the person's passkey approval, and what it says once the
+# wait is over (#1665): ApprovalPanel in apps/account-console/src/components/approval-round.tsx, and ActionOutcome in
+# apps/account-console/src/components/account-action.tsx. A section puts the panel where it says how its change went, in its
+# dialog when it has one; the shell of every signed-in page shows it for a change that a new sign-in came back to.
+#
+# - The panel takes the focus as it appears. It says that nothing has changed yet, links to the approval page in a tab of its
+#   own, and says that the link works on another device too. The page is never opened for the person.
+# - The line that says what the change does is the one the question after a new sign-in has, one per action
+#   (account.console-fresh-authentication); here the words for an action with none of its own.
+# - Not drawn: the button while the call-off is on its way, and the words a section has of its own for a change that is made.
+schema: delurio-graph/0
+kind: ui
+id: account.console-approval
+flow: account.console-approval
+status: captured
+title: The account console's wait for a passkey approval
+catalog: catalog/en.json
+locales: [en]
+kit: ../../../kits/libs-ui
+task: { key: ConsoleApproval.task }
+changes: { key: ConsoleApproval.changes }
+samples:
+  errorCode: approval_unavailable
+
+nodes:
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConsoleApproval.heading }
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:159
+  what:
+    type: text
+    component: Text
+    text: { key: ConsoleApproval.what }
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:162
+  body:
+    type: text
+    component: Text
+    text: { key: ConsoleApproval.body }
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:164
+  openPage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ConsoleApproval.open }
+    text: { key: ConsoleApproval.open }
+    emits: OPEN
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:165
+  otherDevice:
+    type: text
+    component: Text
+    text: { key: ConsoleApproval.otherDevice }
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:168
+  waitingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ConsoleApproval.waiting }
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:169
+  cancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ConsoleApproval.cancel }
+    text: { key: ConsoleApproval.cancel }
+    emits: CANCEL
+    in: [waiting]
+    source: apps/account-console/src/components/approval-round.tsx:174
+  doneAlert:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ConsoleApproval.done }
+    in: [done]
+    source: apps/account-console/src/components/account-action.tsx:404
+  cancelledAlert:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ConsoleApproval.cancelled }
+    in: [cancelled]
+    source: apps/account-console/src/components/account-action.tsx:443
+  closedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ConsoleApproval.closed }
+    in: [closed.gone, closed.meanwhile]
+    source: apps/account-console/src/components/account-action.tsx:441
+  signInAgainAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ConsoleApproval.signInAgain }
+    in: [sign_in_again]
+    source: apps/account-console/src/components/account-action.tsx:452
+  signInAgainLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ConsoleApproval.signInAgainLink }
+    text: { key: ConsoleApproval.signInAgainLink }
+    emits: NAVIGATE
+    in: [sign_in_again]
+    source: apps/account-console/src/components/account-action.tsx:454
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ConsoleApproval.signedOut }
+    in: [signed_out.read, signed_out.change]
+    source: apps/account-console/src/components/account-action.tsx:458
+  declinedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.declined }
+    in: [refused.declined]
+    source: apps/account-console/src/components/account-action.tsx:376
+  expiredAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.expired }
+    in: [refused.expired]
+    source: apps/account-console/src/components/account-action.tsx:378
+  usedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.used }
+    in: [refused.used]
+    source: apps/account-console/src/components/account-action.tsx:380
+  requiredAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.required }
+    in: [refused.another_call]
+    source: apps/account-console/src/components/account-action.tsx:382
+  passkeyAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.passkeyRequired }
+    in: [refused.filing]
+    when: "refusal == 'noPasskey'"
+    source: apps/account-console/src/components/account-action.tsx:386
+  passkeyLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ConsoleApproval.passkeyLink }
+    text: { key: ConsoleApproval.passkeyLink }
+    emits: NAVIGATE
+    in: [refused.filing]
+    when: "refusal == 'noPasskey'"
+    source: apps/account-console/src/components/account-action.tsx:387
+  notVerifiedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.notVerified }
+    in: [refused.filing]
+    when: "refusal == 'notVerified'"
+    source: apps/account-console/src/components/account-action.tsx:393
+  otherFilingAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.refused, params: { errorCode: errorCode } }
+    in: [refused.filing]
+    when: "refusal == 'other'"
+    source: apps/account-console/src/components/account-action.tsx:467
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleApproval.refused, params: { errorCode: errorCode } }
+    in: [refused.no_page, refused.unreadable, refused.read, refused.change]
+    source: apps/account-console/src/components/account-action.tsx:467
+
+edges:
+  - { triggers: [cancel, findingToCancel] }
+
+rules:
+  - id: nothing-changed-yet
+    rule: >-
+      The panel says that nothing has changed yet, and no alert says a change was made before the account API said so.
+  - id: the-person-opens-the-page
+    rule: >-
+      The approval page opens only when the person follows the link, in a tab of its own. The link is on the realm's origin,
+      or there is none.
+  - id: the-focus-goes-to-the-panel
+    rule: The panel takes the focus as it appears, so a screen reader says what the page waits for.

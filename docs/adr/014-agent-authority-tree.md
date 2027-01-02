@@ -21,7 +21,9 @@
 > (§6, #1711), the end of the nodes of a client that is deleted, suspended or lowered
 > (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
 > by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
-> (§1, §6, #1727), and a sign-out that leaves them alone (decision 1, #1726). The table for the
+> (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), and the passkey
+> approval of one operation on a person's own account (§13, decisions 15 and 17, #1665), which
+> no operation asks for yet. The table for the
 > action events of §7 and the setting of who may report them are there too, and nothing
 > writes the one or decides by the other yet (#1678). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
@@ -646,6 +648,38 @@
 >   added, whom a `jwt_id` is matched on. So it learns that an agent of the person ended,
 >   and why, also of one that never called it, and no client is named. The sweep of a
 >   stream's subjects waits until the ends of a person's trees are told of.
+>
+> **Amended 2027-01-02 (#1665):** the passkey approval of one account operation is built,
+> behind the switch: what §13 asks for the upload of a key, and decision 17 for the raise of a
+> root ceiling. It is not the remote approval of §14, which an agent asks for. An operation says
+> in its contract that it needs one (`x-qauth-approval: passkey`); none does yet. What the record
+> left open:
+>
+> - The rules are those of ADR-019 Decision 7 for an admin's approval, of a person for
+>   themselves: single use, five minutes, and bound by a hash to the operation, the path, the
+>   query, the body, the realm, the person and the version of the row. The code shares the
+>   parts that know no kind of approval (#1655), and has its own gate, challenge purpose, table
+>   and page. The `admin` role holds nothing on the table, and the page decides as the `web`
+>   role through three functions.
+> - The person files it at `POST /account/v1-rc.1/approvals`, answers it at
+>   `/approvals/account/{approvalId}` on the realm's host, and repeats the call with its id in
+>   `QAuth-Approval`. The page ends on `/approvals/status` with `operation_of=account`, or on
+>   the realm's error page with the same member. Its words speak of the person's account.
+> - Filing asks for no fresh sign-in: the passkey is the proof. What the operation itself asks
+>   of the sign-in is checked first, as before.
+> - A passkey bound after a sign-in with the password alone does not approve until its waiting
+>   time is over (ADR-017 Decision 8, #1064): whoever has only the password could bind one.
+>   #1764 asks the same of a passkey that answers an agent.
+> - An approval counts for nothing once the passkey that gave it is removed or disabled, as an
+>   admin's does. So whoever removes a stolen passkey takes back what it approved.
+> - The page shows the whole call or there is no approval: one too long for it is refused when it
+>   is filed, where an admin's page cuts a long text.
+> - The request is never stored or logged, since a body may be a key. The row has its hash and
+>   the words of QAuth's renderer, which may show no part of a member the operation calls
+>   secret. Once the approval is closed, its nonce is overwritten.
+> - A closed row is deleted 30 days after it expired, by the job `account-approval-sweep`, and
+>   not after the 90 days of an admin's: it is the person's own data, and the events keep that
+>   it was filed, approved, declined, withdrawn or used.
 >
 > No other rule changed.
 >

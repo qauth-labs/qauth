@@ -236,7 +236,7 @@ states:
       DONE:
         target: atRealm
         say: "the route keeps what the action noted and answers the console's sign-in that asks the realm for the link"
-        source: apps/account-console/src/server/account-actions.ts:688
+        source: apps/account-console/src/server/account-actions.ts:916
       FAIL.unavailable:
         target: linkUnavailable
         say: 'the realm stopped offering the provider, or wallet sign-in, since the page loaded'
@@ -270,7 +270,7 @@ states:
       BACK:
         target: readingLinkBack
         say: 'the realm sends the browser back to the page, which loads the links afresh; the shell posts the resume'
-        source: apps/account-console/src/components/account-action.tsx:548
+        source: apps/account-console/src/components/account-action.tsx:629
 
   readingLinkBack:
     title: Read back what the action noted, and compare it with the list
@@ -293,7 +293,7 @@ states:
         say: >-
           nothing is kept for the person under the id: past its 10 minutes, read already, or kept for another account
           the realm signed in
-        source: apps/account-console/src/components/account-action.tsx:576
+        source: apps/account-console/src/components/account-action.tsx:659
 
   confirmingRemoval:
     title: Ask the person to confirm the removal
@@ -332,7 +332,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:639
+        source: apps/account-console/src/server/account-actions.ts:875
       FAIL.gone:
         target: alreadyRemoved
         say: 'the account holds no such link: removed already, or another person’s'
@@ -411,7 +411,7 @@ states:
   linkResultGone:
     type: final
     title: Say the change's result is gone, and to check the page
-    source: apps/account-console/src/components/account-action.tsx:580
+    source: apps/account-console/src/components/account-action.tsx:663
     response:
       body:
         outcome: 'closedAfterLink: in the shell, that the change may have been made but its result is gone: the list shows what the account holds'
@@ -484,7 +484,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the link off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:648
+    source: apps/account-console/src/server/account-actions.ts:876
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'

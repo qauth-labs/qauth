@@ -128,6 +128,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     roles: ['web'],
     plugins: ['egress', 'jwt', 'sessions'],
     repositories: [
+      // A person's own approval of an account operation (#1665).
+      'accountApprovals',
       'adminApprovals',
       'adminAuditLog',
       'adminGrants',
@@ -243,6 +245,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
     ],
     repositories: [
+      // A person's own approval of an account operation (#1665).
+      'accountApprovals',
       'adminApprovals',
       'adminAuditLog',
       'adminEnrolments',
@@ -491,6 +495,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
     ],
     repositories: [
+      // The approvals of the person's own operations (#1665).
+      'accountApprovals',
       // An admin's act-chain token (#523) is held to its row on every call,
       // with the admin's live grants, and each call is audited.
       'adminActSessions',

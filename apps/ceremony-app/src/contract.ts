@@ -155,6 +155,7 @@ export const ERROR_PAGE_PARAMETER = {
   enrolled: 'enrolled',
   signedIn: 'signed_in',
   result: 'result',
+  operationOf: 'operation_of',
 } as const;
 
 /**
