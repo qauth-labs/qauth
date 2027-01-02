@@ -44,6 +44,7 @@
       "scopes": ["notes:sync", "ssf:stream"],
       "client_credentials_scopes": ["ssf:stream"],
       "audience": ["https://notes.example.com/api"],
+      "event_audiences": ["https://notes.example.com/api"],
       "token_endpoint_auth_method": "private_key_jwt",
       "jwks": {
         "keys": [

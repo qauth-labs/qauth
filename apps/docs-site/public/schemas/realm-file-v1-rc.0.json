@@ -2119,6 +2119,16 @@
             },
             "maxProperties": 16
           },
+          "event_audiences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            }
+          },
           "id_jag_targets": {
             "type": "array",
             "items": {

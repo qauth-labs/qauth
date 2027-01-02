@@ -1161,6 +1161,9 @@ export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;
  *     file only; the route pins it to `[]`.
  *   - `registered_rights` (ADR-014 §5, #1701): the most an agent type may ever
  *     hold. Operator-set through a realm file only; the route pins it to `{}`.
+ *   - `event_audiences` (ADR-014 §7, #1678): the resources a client may report the
+ *     actions of agents for. Operator-set through the seed manifest only; the route
+ *     pins it to NULL.
  *   - `urn:ietf:params:oauth:grant-type:device_code` in `grant_types` (RFC
  *     8628, #659), refused here as on CIMD. The grant's known abuse is remote
  *     phishing (RFC 8628 §5.4): an attacker starts a device authorization and

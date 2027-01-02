@@ -20,6 +20,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { DbClient } from '../../types';
+import { agentActions } from '../schema/agent-actions';
 import { agentTokenLedger } from '../schema/agent-token-ledger';
 import {
   type AgentNodeEndReason,
@@ -326,9 +327,10 @@ export interface AgentTokenLedgerRepository
   /**
    * Delete one batch of the trees that ended: every token of the tree expired
    * before `expiredBefore`, and no unexpired, unrevoked refresh token names it.
-   * The rows of a tree go together. `limit` counts trees.
+   * The rows of a tree go together, and with them what was reported of it
+   * (`agent_actions`, #1678). `limit` counts trees.
    *
-   * @returns how many rows it deleted: 0 when none is left to delete.
+   * @returns how many rows of the ledger it deleted: 0 when none is left to delete.
    */
   deleteEndedTrees(purge: AgentLedgerPurge): Promise<number>;
 
@@ -729,12 +731,15 @@ export function createAgentTokenLedgerRepository(
               rootOfEnded
             )
           );
-        const deleted = await tx.delete(agentTokenLedger).where(
-          inArray(
-            agentTokenLedger.treeId,
-            ended.map(({ treeId }) => treeId)
-          )
-        );
+        const trees = ended.map(({ treeId }) => treeId);
+        const deleted = await tx
+          .delete(agentTokenLedger)
+          .where(inArray(agentTokenLedger.treeId, trees));
+        // After the tokens, without which no later report is stored. One that had
+        // found its token before may be missed here, and goes by its own age.
+        await tx
+          .delete(agentActions)
+          .where(inArray(agentActions.treeId, trees));
         return deleted.rowCount ?? 0;
       });
     },
