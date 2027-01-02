@@ -40,6 +40,10 @@ import {
   introspectionSelfRegisteredRateLimitKey,
   rememberIntrospectionCaller,
 } from '../../helpers/introspection-budget';
+import {
+  asksAsNode,
+  authenticateNodeOf,
+} from '../../helpers/node-authentication';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
@@ -80,6 +84,12 @@ import {
  *   `AUTHORITY_TREE_ENABLED` is on, reads the agent token ledger (ADR-014 §2,
  *   #1690): a token whose row is revoked or missing is inactive, and an active
  *   one is answered with its place in the tree.
+ * - An agent may prove which node of a tree it is, beside its client (ADR-014 §2,
+ *   #1724): by one of its own access tokens under `Authorization: DPoP` and a
+ *   proof of that token's key. A node of the token's tree is then answered with the
+ *   key and the scope of each token above it too. One that fails to prove itself is
+ *   refused (401), and learns nothing of the token. What a caller may introspect
+ *   stays what it is for its client.
  *
  * Authorization model (who may introspect what):
  *   1. Same-client: a client may always introspect tokens it itself issued
@@ -432,7 +442,7 @@ export default async function (fastify: FastifyInstance) {
       bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
-          'RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client.',
+          'RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client. While the Authority Tree is on, an agent may also prove which node of a tree it is, with one of its own DPoP-bound access tokens under `Authorization: DPoP` and a DPoP proof for this request. About a token of its own tree, the answer then has the key and the scope of each token above it. An agent whose proof fails is answered 401.',
         tags: ['OAuth', 'Introspection'],
         'x-qauth-stability': 'stable',
         // 429: the route's counts, made in its first step (#750).
@@ -447,6 +457,8 @@ export default async function (fastify: FastifyInstance) {
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
         // (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
+        // Of a node alone (#1724), whose token is always bound to a key.
+        dpopOnly: true,
         // Not the deployment's limit per address (#750): the route counts
         // each authenticated client against its own budget, and each address
         // for its refused requests and for the clients that registered
@@ -486,6 +498,11 @@ export default async function (fastify: FastifyInstance) {
           clientId: client.clientId,
           actor: 'client',
         } as const;
+
+        // Before anything is read of the token it asks about.
+        const node = asksAsNode(request, client)
+          ? await authenticateNodeOf(fastify, realm, request, client)
+          : undefined;
 
         let payload;
         try {
@@ -673,7 +690,7 @@ export default async function (fastify: FastifyInstance) {
         // that the token is in a tree, nor how long the read took.
         const tree =
           env.AUTHORITY_TREE_ENABLED && payload.treeId !== undefined
-            ? await treeTokenStanding(fastify, realm.id, payload.jti)
+            ? await treeTokenStanding(fastify, realm.id, payload, node)
             : undefined;
         if (tree !== undefined && 'refusal' in tree) {
           await emitUserEvent(

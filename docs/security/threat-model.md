@@ -260,7 +260,8 @@ on or not.
 - `/oauth/token` reads `spawn_assertion`, the statement by which an agent starts
   another, and the `authorization_details` of a token exchange.
 - `/oauth/introspect` and `/oauth/revoke` take a token of a tree. One answers with
-  its place in the tree, the other ends its node.
+  its place in the tree, the other ends its node. The first also reads the access
+  token and the DPoP proof by which an agent shows which node it is.
 - `/oauth/userinfo` takes the token of a root.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
@@ -304,6 +305,9 @@ With the switch on, a break of any of these is a finding too:
   nothing, and is not told whether there was something to end.
 - QAuth writes the chain of agents in `act` and in the ledger, and takes no part of
   it from a request.
+- Introspection tells nobody the key or the scopes of the tokens above a token, but for a
+  live node of the same tree. It proves itself by a token of its own and the key of that
+  token.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
 - The public page of an agent shows no session, token, scope, client or model, and no id

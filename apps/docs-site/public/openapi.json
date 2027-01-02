@@ -19544,7 +19544,7 @@
           "OAuth",
           "Introspection"
         ],
-        "description": "RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client.",
+        "description": "RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client. While the Authority Tree is on, an agent may also prove which node of a tree it is, with one of its own DPoP-bound access tokens under `Authorization: DPoP` and a DPoP proof for this request. About a token of its own tree, the answer then has the key and the scope of each token above it. An agent whose proof fails is answered 401.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19723,6 +19723,14 @@
                               "issued_at": {
                                 "type": "number",
                                 "description": "When the token was issued, in seconds, as `iat` is."
+                              },
+                              "jkt": {
+                                "description": "The thumbprint (RFC 7638) of the DPoP key the token was asked for with. Answered only to a node of the same tree, and absent when there was no key.",
+                                "type": "string"
+                              },
+                              "scope": {
+                                "description": "The scopes of the token, space-separated. Answered only to a node of the same tree, and absent when the token has none.",
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -19732,7 +19740,7 @@
                             ],
                             "additionalProperties": false
                           },
-                          "description": "The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision."
+                          "description": "The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. An agent of the same tree that proves itself also gets the `jkt` and the `scope` of each. For audit and display, never for an access decision."
                         }
                       },
                       "required": [

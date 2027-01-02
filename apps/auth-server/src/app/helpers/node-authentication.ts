@@ -7,6 +7,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { env } from '../../config/env';
 import {
   accessTokenIssuedAt,
   accountCredentialRefusal,
@@ -21,6 +22,7 @@ import {
   type ClientAuthenticationParams,
   type OAuthClientLike,
 } from './client-auth';
+import { isAgentClient } from './client-kind';
 import { tokenClientRefusal } from './client-validity';
 import { verifyResourceRequestProof } from './dpop-resource';
 import type { RealmRow } from './request-realm';
@@ -75,6 +77,47 @@ export async function authenticateNode(
   params: ClientAuthenticationParams
 ): Promise<NodeToken> {
   const client = await authenticateAgentType(fastify, realm, request, params);
+  return authenticateNodeOf(fastify, realm, request, client);
+}
+
+/**
+ * Whether `client` asks as a node of a tree, at an endpoint that answers other clients
+ * too (#1724): it is an agent, and the request carries an access token under the `DPoP`
+ * scheme or a `DPoP` proof. One of the two is enough, so that a node that leaves out the
+ * other is refused by {@link authenticateNodeOf} and not taken for its type.
+ *
+ * A client that is no agent has no node. Both headers mean nothing from it, as with the
+ * switch off: a gateway may pass on those of the request it asks about.
+ */
+export function asksAsNode(
+  request: FastifyRequest,
+  client: OAuthClientLike
+): boolean {
+  const { authorization = '', dpop } = request.headers;
+  return (
+    env.AUTHORITY_TREE_ENABLED &&
+    isAgentClient(client) &&
+    (dpop !== undefined || /^DPoP(?:\s|$)/i.test(authorization))
+  );
+}
+
+/**
+ * Which node of `client` sent `request`: steps 2 and 3 of {@link authenticateNode}, with
+ * its refusals, for an endpoint that has authenticated the client itself. An agent type
+ * authenticates by its strict assertion everywhere. An agent client without a mode is
+ * none, and is refused.
+ */
+export async function authenticateNodeOf(
+  fastify: FastifyInstance,
+  realm: RealmRow,
+  request: FastifyRequest,
+  client: OAuthClientLike
+): Promise<NodeToken> {
+  if (!isTreeAgentType(client))
+    throw withEventReason(
+      new InvalidClientError(),
+      'client_authentication_failed'
+    );
   const claims = await verifyNodeToken(fastify, request);
 
   const refused = (reason: string) =>
