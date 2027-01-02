@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { decodeJwt } from 'jose';
 
 import { env } from '../../config/env';
+import { issuedBeforeAgentSessionsEnded } from './account-validity';
 import { MAX_DELEGATION_DEPTH } from './agent-audit';
 import type { EventTransaction } from './user-events';
 
@@ -19,8 +20,8 @@ import type { EventTransaction } from './user-events';
  * **Lock order.** Every transaction that touches a tree takes its locks in this
  * order, so that no two of them wait for each other:
  *
- * 1. the row of a client or an agent that is being changed or named, then an
- *    authorization code's row;
+ * 1. the row of a person, a client or an agent that is being changed or named, then
+ *    an authorization code's row;
  * 2. the person's token lock (`lockUserTokens`: shared to issue, exclusive to
  *    end);
  * 3. the client's token lock with the realm's (`lockClientTokens`);
@@ -29,7 +30,8 @@ import type { EventTransaction } from './user-events';
  * 5. the tree's root row, then the parent's row, then any other row of the tree;
  * 6. the admin audit chain.
  *
- * Several trees go by `tree_id`. A row that is being deleted is locked after 2
+ * Several trees go by `tree_id`, after 3 for each client: whoever ends all tokens of a
+ * client or a realm takes that lock alone, and locks the rows in any order. A row that is being deleted is locked after 2
  * and 3: an insert that holds one of those locks still needs that row for its
  * foreign key. No trigger and no database function takes 2 or 3, because it runs
  * when rows are locked already.
@@ -106,6 +108,8 @@ const SPAWN_REFUSALS = {
   spawn_too_deep: 'the Authority Tree may not grow deeper',
   spawn_too_many_nodes: 'the Authority Tree has as many live nodes as it may',
   narrowed_too_often: 'subject_token was narrowed as often as it may be',
+  issued_before_agent_sessions_ended:
+    'subject_token was issued before its user ended every agent session',
 } as const;
 
 /**
@@ -116,7 +120,8 @@ const SPAWN_REFUSALS = {
 export const MAX_NARROWS_IN_A_ROW = 8;
 
 /**
- * The tree takes no such node (ADR-014 §4, GATE 3d), or no such token of one.
+ * The tree takes no such node (ADR-014 §4, GATE 3d), or no such token of one, or none
+ * may start from the subject token (ADR-014 §1, #1727).
  * Thrown in the transaction of the mint, which so rolls back; the caller answers
  * `invalid_request`.
  */
@@ -128,6 +133,34 @@ export class SpawnRefusedError extends Error {
     this.name = 'SpawnRefusedError';
     this.reason = reason;
   }
+}
+
+/**
+ * Whether the person ended every agent session of theirs since `issuedAt`, when they
+ * approved the agent or the token it exchanges was issued (ADR-014 §1 and §6, #1727).
+ *
+ * Ask it in the transaction that gives the agent its access, before it locks or writes
+ * anything of a refresh token or of a tree: it takes the person's token lock, shared.
+ * So an end of everything that is under way has committed and its time is read here, or
+ * it waits for this transaction and finds what that wrote.
+ */
+export async function agentSessionsEndedSince(
+  { repositories }: Pick<FastifyInstance, 'repositories'>,
+  {
+    realmId,
+    userId,
+    issuedAt,
+  }: {
+    readonly realmId: string;
+    readonly userId: string;
+    /** In epoch ms. */
+    readonly issuedAt: number | undefined;
+  },
+  tx: EventTransaction
+): Promise<boolean> {
+  await repositories.refreshTokens.lockForIssue(userId, tx);
+  const user = await repositories.users.findById(realmId, userId, tx);
+  return user === undefined || issuedBeforeAgentSessionsEnded(user, issuedAt);
 }
 
 /**

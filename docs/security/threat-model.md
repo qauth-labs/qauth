@@ -240,6 +240,7 @@ answered as one that does not exist.
 | `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                              |
 | `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                            |
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |
+| `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                             |
 | `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
 | `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
 
@@ -299,6 +300,9 @@ With the switch on, a break of any of these is a finding too:
   none of them gets another. A resource server that verifies tokens by itself takes
   one until it expires: 300 seconds at most, 900 in `development`.
 - Whatever revokes the refresh token of the root ends the tree.
+- One call of a person ends every tree that acts for them, and each refresh token that
+  an agent has in none. No rate limit refuses it. A code that an agent got before the call
+  gives it no token, and a token in no tree from before the call starts no tree.
 - A node is ended by the client its tokens were issued to, by itself, by a node above
   it or by the person it acts for. Anybody else who names it or sends its token ends
   nothing, and is not told whether there was something to end.
@@ -322,7 +326,11 @@ These limits are known, and a report of one is not a finding:
   new tree with each exchange of it until that token expires. The person who ends one
   such tree does not stop the next, and `AGENT_TREE_MAX_LIVE_NODES` counts each tree
   alone. What ends the approval of the app, such as a withdrawn consent, ends no such
-  tree. The call that ends every session of a person (#1727) will refuse such a token.
+  tree. The call that ends every session of the person ends them all, and no such token
+  from before it starts another. The app gets a newer one at its next refresh.
+- That call ends no access token that an agent holds in no tree, which works until it
+  expires, and refuses no ID-JAG from before it that another authorization server
+  issued.
 - Whoever has both the key of an agent type's assertions and the refresh token of a
   root can go on as that root from any machine, under a key of their own, until the
   tree is ended.

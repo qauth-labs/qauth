@@ -217,6 +217,7 @@ beforeEach(async () => {
     },
     protectedResources: { listForRequest: vi.fn(async () => []) },
     realmScopes: { listByRealm: vi.fn(async () => []) },
+    refreshTokens: { lockForIssue: vi.fn(async () => undefined) },
     tokenMappers: { listForToken: vi.fn(async () => []) },
     users: { findById: vi.fn(async () => ({ id: USER, enabled: true })) },
   } as never);

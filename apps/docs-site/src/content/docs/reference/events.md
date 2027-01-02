@@ -299,6 +299,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_avatar_uploaded:v1-rc.0`](#useragent_avatar_uploaded-v1-rc0)                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_avatar_removed:v1-rc.0`](#useragent_avatar_removed-v1-rc0)                             | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_sessions_ended:v1-rc.0`](#useragent_sessions_ended-v1-rc0)                             | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -974,6 +975,21 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `treeId`       | UUID    | yes      | The session’s id: the `tree_id` of every token of its Authority Tree.                                  |
 | `wholeSession` | boolean | yes      | Whether the whole session ended, or one node of it with every node below.                              |
 | `endedNodes`   | integer | yes      | How many nodes ended: every one that had not been ended before, also where its last token had expired. |
+
+### user.agent_sessions_ended v1-rc.0
+
+**All agent sessions ended.** A person ended every session of the agents that acted for them at once, through the account API (`account.agentSessions.revokeAll`), and every refresh token of an agent that was in no session (ADR-014 §6). One event for each call that ended something. No agent’s code or token from before starts a session afterwards, also when a call ended nothing. The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_sessions_ended:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_sessions_ended.v1-rc.0.json](/schemas/events/user.agent_sessions_ended.v1-rc.0.json)
+
+| Member                 | Type    | Required | Meaning                                                                                         |
+| ---------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `endedSessions`        | integer | yes      | How many sessions ended: every one that was live.                                               |
+| `endedNodes`           | integer | yes      | How many nodes of those sessions ended, counted as in `user.agent_session_ended`.               |
+| `endedRefreshFamilies` | integer | yes      | How many agents lost a refresh token that was in no session: one for each approval behind them. |
 
 ### user.verified v1-rc.0
 

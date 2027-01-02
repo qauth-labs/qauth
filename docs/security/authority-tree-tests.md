@@ -145,6 +145,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, with the grant and the tree ended"
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, and the job fills it once Redis is back"
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 0 once it can"
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 200 once it can"
 - **T5.3** The broker stops signing for a node once its process has ended, whether
   or not it reaches QAuth, and hands out nothing new while it does not.
   - Issue: #1706, the end of a node with its process.
@@ -246,7 +247,10 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-sign-out.integration.test.ts`, "leaves the tree alone when the app of a session that no browser holds signs out of it"
 - **015-1.5** The call that ends every session of a person also ends what could
   still start a tree: a family in none, and a code that was issued before.
-  - Issue: #1727, the one call that ends them all.
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "ends three trees and an agent in none, and leaves an ordinary app and the browser session"
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "refuses afterwards what an agent was given before, and takes what it is given after"
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "leaves no live tree of a code that is redeemed"
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "leaves no live tree of an ordinary app’s token that is exchanged"
 - **015-1.6** An agent type takes nothing out of its tree that an end would not reach:
   it gets no ID-JAG.
   - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "refuses an agent type an ID-JAG, and gives one to an agent client without a mode"
@@ -279,7 +283,7 @@ its line, nor whether an issue is still open. A review does all of that.
 
 - **015-3.1** No token of a tree manages anything: each route of the owner refuses
   a root, a node and a leaf, and so do the developer and the admin API.
-  - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "refuses a root, a node and a leaf token of the person’s own tree on all five routes"
+  - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "refuses a root, a node and a leaf token of the person’s own tree on each route"
   - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "are no agent’s to read or change: its tokens are refused on every route"
   - Test: `apps/auth-server/src/app/helpers/family-token.test.ts`, "is refused on the %s family while the tree is on, a root without `act` included"
 - **015-3.2** Each route of the owner touches the rows of that person alone.
@@ -299,7 +303,6 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a client of the same type that shows no token of its own neither"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "refuses a node that shows a token %s, and says nothing of the token it asks about"
 - **015-3.5** The routes of the owner that come later run the same guard.
-  - Issue: #1727, the call that ends every session.
   - Issue: #1723, the raise of an agent's root ceiling.
   - Issue: #1746, the bindings of an agent.
   - Issue: #1762, the requests, windows, mutes and blocks of remote approval.
@@ -347,7 +350,8 @@ its line, nor whether an issue is still open. A review does all of that.
   - Issue: #1698, where a 429 ends no node of the broker.
 - **015-6.4** The call that ends every session of a person is never refused for a
   limit.
-  - Issue: #1727, which has none.
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "refuses a read once it is used up, and never this call"
+  - Test: `apps/auth-server/src/app/routes/account/request-counts.test.ts`, "neither counts nor refuses the emergency stop of a person with a good token (#1727)"
 - **015-6.5** The endpoint of remote approval has its own limits and tells a client
   how often to ask.
   - Issue: #1709, the endpoint and its limits.

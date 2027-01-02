@@ -192,6 +192,25 @@ async function assertFamilyClaims(
 }
 
 /**
+ * Whether a verified token is one for `family` in the hand of its own subject: what
+ * {@link requireFamilyToken} checks of the claims, and no act chain. Whether it is
+ * revoked, and its subject active, is not asked.
+ */
+export async function isOwnTokenOf(
+  family: ApiFamily,
+  claims: JWTPayload
+): Promise<boolean> {
+  if (claims.act !== undefined && claims.act !== null) return false;
+  try {
+    await assertFamilyClaims(family, claims);
+    return true;
+  } catch (err) {
+    if (err instanceof JWTInvalidError) return false;
+    throw err;
+  }
+}
+
+/**
  * Refuse a token whose subject is not an active user or client of the
  * request's realm (ADR-019 Decision 1, #509).
  *

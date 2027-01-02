@@ -1494,6 +1494,33 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     },
   },
   {
+    id: 'account.agentSessions.revokeAll',
+    method: 'post',
+    path: '/agent-sessions/revoke-all',
+    tag: 'Agent sessions',
+    summary: 'End every agent session',
+    description:
+      'End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a person’s call. `too_many_requests` is for calls without a token it takes. `service_unavailable` with `Retry-After` does not say that everything has ended: send the same call again until it answers 200. It answers counts of 0 when all had ended and only the cache could not be told. Calls of one person that come together share one end and its answer. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agentSessions.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    success: {
+      status: 200,
+      schema: 'AgentSessionsEnd',
+      description: 'What ended.',
+    },
+    example: {
+      summary: 'End three sessions of five nodes',
+      response: {
+        endedSessions: 3,
+        endedNodes: 5,
+        lastTokenExpiresAt: '2027-01-05T08:05:00Z',
+      },
+    },
+  },
+  {
     id: 'account.agentTokens.revoke',
     method: 'post',
     path: '/agent-tokens/{jti}/revoke',

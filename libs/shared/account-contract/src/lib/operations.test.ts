@@ -124,6 +124,7 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.agentSessions.get': ['none', 'refused'],
   'account.agentSessions.nodeTokens.list': ['none', 'refused'],
   'account.agentSessions.revoke': ['none', 'refused'],
+  'account.agentSessions.revokeAll': ['none', 'refused'],
   'account.agentTokens.revoke': ['none', 'refused'],
   'account.deletion.get': ['none', 'accepted'],
   'account.deletion.create': ['strongest-factor', 'refused'],
