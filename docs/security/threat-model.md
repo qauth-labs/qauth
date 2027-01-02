@@ -172,9 +172,12 @@ of its switch here; `apps/docs-checks` fails on one that is in neither.
 
 ## The Authority Tree
 
-While `AUTHORITY_TREE_ENABLED` is on, the approval of an agent starts a tree. The
-agent the person approved is its root. An agent may start others below it, each with
-a part of what it has itself, and the end of one ends all that is below it. The
+While `AUTHORITY_TREE_ENABLED` is on, the access that an agent has for a person is a
+tree. An agent may start others below it, each with a part of what it has itself, and
+the end of one ends all that is below it. A tree starts in one of two ways. A person
+approves an agent, which is then the root. Or an agent exchanges a token that is in no
+tree, such as one that an ordinary app got for the person and that names the agent in
+its audience: that starts a tree with no consent screen and no refresh token. The
 records are [ADR-014](../adr/014-agent-authority-tree.md),
 [ADR-015](../adr/015-agent-tree-hardening.md) and
 [ADR-016](../adr/016-agent-platform-bindings.md).
@@ -195,19 +198,29 @@ anything about those.
 - **The person and their agents.** A token of a tree has the person as its `sub`,
   and is never the person. The APIs that manage something refuse it, and the routes
   of a node refuse the person's token.
-- **One node and another.** A node is a DPoP key in a tree. All machines that run
-  one agent type share its `client_id`, and may share the key of its client
-  assertion, so neither tells two nodes apart. `tree_id` and `jti` are names that
-  every resource server reads, and confer nothing.
+- **One node and another.** A node is an agent under one DPoP key in a tree, and a
+  token that is bound to no key is a node by itself. The root is the exception: its
+  refresh token is bound to its client and not to a key, so a refresh may prove another
+  key and stays in the node. All machines that run one agent type share its
+  `client_id`, and may share the key of its client assertion, so neither tells two
+  nodes apart. `tree_id` and `jti` are names that every resource server reads, and
+  confer nothing.
 - **An agent type and its operator.** An operator alone sets the `max_agent_mode`
   that makes a client an agent type, the rights it is registered for and the types it
-  may start. No registration, metadata document or request sets one of these. What an
+  may start, through the admin API, a realm file or the seed command. No registration,
+  metadata document or request of a client or a developer sets one of these. What an
   agent says of its task is its own word.
-- **The ledger and the denylist.** The ledger in PostgreSQL decides what is alive.
-  The denylist in Redis follows it, and a job repairs it.
+- **The ledger and the denylist.** The ledger in PostgreSQL decides what is alive, at
+  the token endpoint, at introspection and at the routes of a node. Userinfo and the
+  other routes that take a token ask the denylist in Redis alone. It follows the
+  ledger, and a job repairs it every ten seconds.
 - **QAuth and a resource server.** A resource server reads all of a token that is
   sent to it, what the root may do at other places included. One that verifies
   tokens by itself learns of an end only when the token expires.
+- **A tree and another authorization server.** While `ID_JAG_ENABLED` is on, an agent
+  client without a `max_agent_mode` may exchange a token of a tree for an ID-JAG. That
+  names no tree, and what the other server gives for it is outside the tree. An agent
+  type gets none.
 - **The machine an agent runs on.** QAuth does not reach there. Until the broker is
   built, an agent keeps its own keys.
 
@@ -231,15 +244,23 @@ answered as one that does not exist.
 tree that is not in it. Input that enters elsewhere is added to the list below by hand.
 The socket of the broker will be such input, and so will a route that the tree adds to
 the admin API, which has a document of its own. Today the list has the routes that are
-always there and read something of the tree, and only while the switch is on:
+always there and read something of the tree, and only while the switch is on. The
+fields that make an agent type are the exception: an operator sets them whether it is
+on or not.
 
 - `/oauth/authorize` reads `authorization_details`, what an agent asks to do and
   where, and `qauth_binding_code`, which the person compares with the session of
   the agent. Both are shown on the consent screen.
+- `POST /interaction/v1-rc.0/:id/answer` takes the person's answer to that screen,
+  which starts the tree.
 - `/oauth/token` reads `spawn_assertion`, the statement by which an agent starts
   another, and the `authorization_details` of a token exchange.
 - `/oauth/introspect` and `/oauth/revoke` take a token of a tree. One answers with
   its place in the tree, the other ends its node.
+- `/oauth/userinfo` takes the token of a root.
+- The client routes of the admin API, the import of a realm file and the seed command
+  take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
+  and `registered_rights`.
 
 ### The settings of the tree
 
@@ -248,7 +269,7 @@ always there and read something of the tree, and only while the switch is on:
 | `AUTHORITY_TREE_ENABLED`            | All of it. Off, its default, a token exchange refuses a token of a tree, and a refresh of one ends the tree for good  |
 | `AGENT_BEARER_LEAF_RESOURCES`       | The resources for which an agent type gets a token without a key. A copy of such a token works there until it expires |
 | `AGENT_RESOURCE_REVOCATION_WINDOWS` | The resources for which a token of a tree lives shorter than elsewhere                                                |
-| `AGENT_TREE_MAX_LIVE_NODES`         | How many live nodes a tree may have, and so what a stolen key can start                                               |
+| `AGENT_TREE_MAX_LIVE_NODES`         | How many live nodes one tree may have, and so what a stolen key can start in it                                       |
 | `AGENT_LEDGER_RETENTION_DAYS`       | How long the ledger keeps the row of a token that has expired                                                         |
 
 ### What QAuth promises about a tree
@@ -257,18 +278,21 @@ With the switch on, a break of any of these is a finding too:
 
 - An agent that a person approves gets a tree only through the consent screen, each
   time, whatever consent is stored. The screen shows all that the tree may ever do.
-- A node never holds more than the one that started it: no scope, audience or right
-  beyond it, and no longer life. Nor does it hold what its type is not registered
-  for. A refresh of the root adds nothing that the person did not approve.
-- A token that is bound to a key gets no token under another key unless the holder
-  of its key signed for that token and that new key. The statement is good once.
+- A node never gets more than the one that started it has: no scope, audience or right
+  beyond it, and no longer life. Nor does it get, when it is started or narrows its
+  token, what its type is not registered for at that moment. A refresh of the root adds
+  nothing that the person did not approve.
+- A token that is bound to a key is exchanged for no token under another key, unless
+  the holder of its key signed for that token and that new key. The statement is good
+  once.
 - An agent type authenticates only by a client assertion for the issuer alone, and
   the key it signs that with gets no token on its own.
 - Each token of a tree has a row in the ledger. One whose row cannot be written is
-  not handed out, and one without a row is refused.
+  not handed out. The token endpoint, introspection and the routes of a node refuse one
+  without a row.
 - The end of a node ends every node below it, and the end of the root ends the tree
-  with its refresh token. From then on introspection calls their tokens inactive and
-  nothing is issued for them. A resource server that verifies tokens by itself takes
+  with its refresh token. From then on introspection calls their tokens inactive, and
+  none of them gets another. A resource server that verifies tokens by itself takes
   one until it expires: 300 seconds at most, 900 in `development`.
 - Whatever revokes the refresh token of the root ends the tree.
 - A node is ended by the client its tokens were issued to, by itself, by a node above
@@ -283,8 +307,26 @@ With the switch on, a break of any of these is a finding too:
 
 These limits are known, and a report of one is not a finding:
 
+- An agent that holds a token of an ordinary app, with itself in the audience, starts a
+  new tree with each exchange of it until that token expires. The person who ends one
+  such tree does not stop the next, and `AGENT_TREE_MAX_LIVE_NODES` counts each tree
+  alone. What ends the approval of the app, such as a withdrawn consent, ends no such
+  tree. The call that ends every session of a person (#1727) will refuse such a token.
+- Whoever has both the key of an agent type's assertions and the refresh token of a
+  root can go on as that root from any machine, under a key of their own, until the
+  tree is ended.
+- A right that an operator takes away from an agent type stays on the tokens that have
+  it, and a root gets it again at each refresh until its grant ends. A lowered
+  `max_agent_mode` or a cleared `is_agent` ends no live node (#1725).
 - The deletion of a client or of an account ends its refresh tokens without the
   walk of the tree, so its agents go on until their access tokens expire (#1725).
+- A token without `authorization_details` has no rights, and still has its scopes: an
+  exchange that names none gives one. A resource server that goes by the rights must
+  refuse it. `resource-guard` does not read them.
+- Userinfo takes a token of an ended tree until the denylist has it, and one that has
+  lost its row in the ledger.
+- What another authorization server gave for an ID-JAG of a tree goes on after the end
+  of that tree.
 - An approval that gave no refresh token has no grant that could end. Its tree goes
   on after a withdrawn consent until its access tokens expire, or until the person
   ends it.
