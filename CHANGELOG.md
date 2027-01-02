@@ -112,8 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing about a commit or a message that names it elsewhere. `Accept: application/json`
   gets the same as JSON, in the format `qauth-agent-profile/1-rc.0`, and
   `/agents/{handle}/avatar.png` the picture. Neither shows a session, a token, a scope, a
-  client, or an id or address of the owner. An agent whose `profileVisibility` is `private`
-  is `404`, as a handle nobody has, and no cache keeps a page for more than a minute. Both
+  client, or an id or address of the owner. An agent whose `profileVisibility` is `private`,
+  or whose owner's account is disabled, is `404`, as a handle nobody has, and no cache keeps
+  a page for more than a minute. Both
   routes are experimental, take 300 calls a minute from an address each, and are `404` with
   the switch off, its default. **Upgrading with the switch on:** an agent is public unless
   its owner said otherwise, so the agents your people have already get their page, with

@@ -65,9 +65,8 @@
 > **Amended 2027-01-02 (#1666):** the first parts of this record are built, behind
 > `AUTHORITY_TREE_ENABLED`: the display form of §5, and the profile that §1 and §5 rest
 > on. `agentNameOf` (`apps/auth-server/src/app/helpers/agent-name.ts`) is the one place
-> that makes `handle@issuer-host`, and whatever sends a handle out of QAuth uses it. The
-> events of a person's agents (#1664) keep the bare handle, beside the id of its realm. No
-> rule changed.
+> that makes `handle@issuer-host`. The events of a person's agents (#1664) keep the bare
+> handle, beside the id of its realm. No rule changed.
 
 ## Context
 

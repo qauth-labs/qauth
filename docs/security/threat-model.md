@@ -307,8 +307,9 @@ With the switch on, a break of any of these is a finding too:
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
 - The public page of an agent shows no session, token, scope, client or model, and no id
-  or address of its owner. An agent whose owner made it private is answered as a handle
-  that no agent of the realm has, on the page, as JSON and at its picture.
+  or address of its owner. An agent whose owner made it private, or whose owner's account
+  is disabled, is answered as a handle that no agent of the realm has, on the page, as
+  JSON and at its picture.
 - While the switch is off, the token and introspection endpoints answer as they did
   before the tree was built, but for the tokens that an earlier tree left.
 

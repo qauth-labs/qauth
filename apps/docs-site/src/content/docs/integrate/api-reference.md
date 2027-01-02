@@ -1902,8 +1902,8 @@ since people and platforms link to them.
 [The public page of an agent](/integrate/agent-authorization/#the-public-page-of-an-agent) says what
 the profile proves and how to link to it.
 
-An agent whose owner set `profileVisibility` to `private` is `404`, as a handle that no agent of the
-realm has. Each operation takes 300 calls a minute from one address. An answer with something in it is
+An agent whose owner set `profileVisibility` to `private`, or whose owner's account is disabled, is
+`404`, as a handle that no agent of the realm has. Each operation takes 300 calls a minute from one address. An answer with something in it is
 cached for a minute at most (`Cache-Control: public, max-age=60, must-revalidate`).
 
 ### `GET /agents/{handle}`
@@ -1926,17 +1926,17 @@ same way.
 }
 ```
 
-| Member              | What it is                                                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `format`            | The format of the document. Its version is a release candidate until QAuth 1.0.0: refuse one you do not know                         |
-| `name`              | The agent's name outside its realm: its handle, `@` and the host of the realm's issuer                                               |
-| `displayName`       | The name people read                                                                                                                 |
-| `description`       | What the agent does, or `null`                                                                                                       |
-| `avatar`            | The address of its picture, or `null`                                                                                                |
-| `active`            | `false` once the agent is deactivated. It is never deleted                                                                           |
-| `owner.displayName` | The name its owner has in their profile, as in the `name` claim, or `null`: the owner is then a verified account that gave no name   |
-| `bindings`          | Its identities on other platforms: the `platform`, and the `externalLogin` that platform calls it by, or `null` where it has no name |
-| `statement`         | What the profile attests, in words, the same for every agent                                                                         |
+| Member              | What it is                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`            | The format of the document. Its version is a release candidate until QAuth 1.0.0: refuse one you do not know                                   |
+| `name`              | The agent's name outside its realm: its handle, `@` and the host of the realm's issuer                                                         |
+| `displayName`       | The name people read                                                                                                                           |
+| `description`       | What the agent does, or `null`                                                                                                                 |
+| `avatar`            | The address of its picture, or `null`                                                                                                          |
+| `active`            | `false` once the agent is deactivated. It is never deleted                                                                                     |
+| `owner.displayName` | The `name` of its owner's profile, or `null` where that has none or holds an email address: the owner is then a verified account of the issuer |
+| `bindings`          | Its identities on other platforms: the `platform`, and the `externalLogin` that platform calls it by, or `null` where it has no name           |
+| `statement`         | What the profile attests, in words, the same for every agent                                                                                   |
 
 Errors: `404`, `429`.
 

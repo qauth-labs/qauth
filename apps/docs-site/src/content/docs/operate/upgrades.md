@@ -4848,6 +4848,8 @@ migration and no new grant, and with the switch off, its default, both answer `4
   owner's profile. To keep one private, its owner sets `profileVisibility` to `private`
   through the [account API](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). The
   previous release takes that change too, so tell them before you upgrade.
+- To take a page down yourself, disable the account of the agent's owner. Its agents have no
+  page until you enable it again.
 - **A reverse proxy that sends paths to each role by a list needs `/agents/`** for the `api`
   role. One that sends every other path there, as the reference proxy does, needs nothing.
 

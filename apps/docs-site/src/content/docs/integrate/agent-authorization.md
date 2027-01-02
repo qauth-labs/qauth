@@ -169,13 +169,21 @@ identity. One link alone proves nothing: anybody can link to a page.
 message or an action that names the agent is the word of whoever wrote it. QAuth has not
 checked the names and the description on the page either: they are what was entered.
 
+**Settle on the handle before you link to the page.** Until the agent is bound to a platform
+identity for the first time, its owner can change the handle, and the old one is free for
+others at once. A link to the old address then leads to somebody else's agent.
+
 The page shows no session, token, scope, client or model, and no id or address of the owner.
-An owner whose profile has no name is shown as "a verified account of this issuer".
+The owner's name is the `name` of their [profile](/integrate/api-reference/#get-accountv1-rc1profile).
+An owner without one, or with one that holds an email address, is shown as "a verified
+account of this issuer". A first and last name that an admin or an import gave the account
+are not shown.
 
 The owner decides whether there is a page, with the agent's
 [`profileVisibility`](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). It is
 `public` unless they say otherwise. A `private` agent is answered as one that does not exist.
-After a change to `private`, a cache may show the page for one more minute.
+So is every agent of an account that an operator disabled. After either, a cache may show the
+page for one more minute.
 
 ### `is_agent` is self-asserted and untrusted
 

@@ -575,8 +575,13 @@
 >
 > - The JSON names its format, `qauth-agent-profile/1-rc.0`, and the path carries no
 >   version. Its members are in camelCase, as in the account API.
-> - The owner's name is the one the `name` claim gives. An owner without one is "a verified
->   account of this issuer", and no address or username stands in for it.
+> - The owner's name is the `name` of their profile, when it holds no email address. An
+>   owner without one is "a verified account of this issuer". Nothing stands in for it: no
+>   address, no username, and not the first and last name an admin or an import gave, which
+>   the `name` claim falls back to. Apps get that claim with the person's consent, and this
+>   page is open to all.
+> - An agent of a disabled account answers 404 too, as a private one does. Otherwise an
+>   operator who disables an account would leave its pages up, under the issuer's name.
 > - The statement also says that the names and the description are not verified: the owner
 >   writes them, and a reader could take them for the issuer's word (T7).
 > - A cache keeps the page and the picture for a minute at most, so a profile that is made
