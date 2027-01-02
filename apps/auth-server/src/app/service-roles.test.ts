@@ -692,10 +692,7 @@ describe('checkServiceRoles', () => {
       signerClientTlsFiles(signerSettings(['api', 'signer']))
     ).toBeUndefined();
     expect(
-      signerClientTlsFiles({
-        ...splitSettings(['api']),
-        SIGNER_URL: undefined,
-      })
+      signerClientTlsFiles({ ...splitSettings(['api']), SIGNER_URL: undefined })
     ).toBeUndefined();
     expect(
       signerClientTlsFiles({

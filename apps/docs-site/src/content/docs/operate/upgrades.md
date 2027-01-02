@@ -4842,8 +4842,9 @@ report of an agent's actions, and the nullable column `event_audiences` to `oaut
 for the resources a client may report about
 ([#1678](https://github.com/qauth-labs/qauth/issues/1678),
 [who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
-yet, and nothing reads the column or the new setting `AGENT_EVENT_WINDOW`. The previous
-release keeps running on the new schema.
+yet, nothing decides by the column, which only a realm file's export and import read, and
+nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
+the new schema.
 
 The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with
 `AUTHORITY_TREE_ENABLED` off as well, so the role needs its grant in every deployment. A

@@ -824,9 +824,7 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
 
   it('rejects a document whose declared grant_types contain nothing QAuth supports', () => {
     const doc = cimdDocumentSchema.parse(
-      validDoc({
-        grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'],
-      })
+      validDoc({ grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'] })
     );
     expect(() => toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL)).toThrow(
       InvalidClientError
@@ -1184,9 +1182,7 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
 
   it('re-checks the form at materialisation, for a document cached before the field was read', () => {
     const doc = cimdDocumentSchema.parse(
-      validDoc({
-        backchannel_logout_uri: 'http://app.example.com/backchannel',
-      })
+      validDoc({ backchannel_logout_uri: 'http://app.example.com/backchannel' })
     );
     expect(
       toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL).backchannelLogoutUri
@@ -1437,9 +1433,7 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
   it('never serves a copy a newer response marked not to be cached replaced', async () => {
     const fastify = await cachedOnce();
     egressGet.mockResolvedValue(
-      ok(validDoc({ client_name: 'Replaced' }), {
-        'cache-control': 'no-store',
-      })
+      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'no-store' })
     );
     expect(
       (await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY))

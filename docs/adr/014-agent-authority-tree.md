@@ -20,7 +20,7 @@
 > (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
 > by which the person reads their trees and ends one (§6, §7, #1713). The table for the
 > action events of §7 and the setting of who may report them are there too, and nothing
-> writes or reads them yet (#1678). Parts it builds on have shipped: DPoP, client
+> writes the one or decides by the other yet (#1678). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -571,20 +571,23 @@
 > refresh token by its client ends the tree, as that of the root's access token does.
 >
 > **Amended 2027-01-02 (#1678):** `agent_actions`, `event_audiences` and
-> `AGENT_EVENT_WINDOW` (§7) are there. Nothing writes the table or reads the other two
-> before the push endpoint (#1708). What the record left open:
+> `AGENT_EVENT_WINDOW` (§7) are there. Nothing writes the table or decides by the other
+> two before the push endpoint (#1708). What the record left open:
 >
 > - The signer's key is part of what an event is known by, beside the transmitter and the
 >   `jti`. All machines of an agent type are one transmitter and choose their `jti`s apart.
 > - A row has `tree_id` and `user_id` beside `agent_id`, all three from the ledger's row of
 >   the subject `jti`. The store takes none of them from whoever calls it.
 > - A row goes with its tree. In a tree that goes on it is kept for
->   `AGENT_LEDGER_RETENTION_DAYS` after QAuth received it. When the action happened is the
+>   `AGENT_LEDGER_RETENTION_DAYS` after QAuth received it, and so is one that came in the
+>   moment its tree was deleted: a report takes no lock, so that none can hold off an end
+>   of the tree. When the action happened is the
 >   sender's word, so neither the retention nor the order of a list goes by it.
 > - The deletion of an account, a client or an agent leaves the rows, as it leaves the
 >   ledger's.
 > - An entry of `event_audiences` keeps the rules of a registered resource, so none names an
->   API of QAuth. A public client has no list. The seed manifest alone sets one (#1741).
+>   API of QAuth. The seed manifest alone sets a list, and refuses it on a public client.
+>   An admin can still make a client with one public (#1741), so the endpoint asks that too.
 >
 > No other rule changed.
 
