@@ -132,7 +132,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // A person's approvals of their own account operations (#1665): filed, read,
   // withdrawn and used by the account API, on `api`, whose sweep closes the
   // expired ones and deletes the old. The approval page, on `web`, reads and
-  // decides them through the functions of migration 0160 alone (FUNCTION_GRANTS
+  // decides them through the functions of migration 0161 alone (FUNCTION_GRANTS
   // below), and holds nothing here. Nor does `admin`: no admin reads one.
   account_approvals: { api: SIUD },
   // Act-chain tokens issued to admins (#523): written in the transaction of
@@ -170,6 +170,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Custom admin roles (#510): the admin API creates, changes and deletes a
   // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
+  // What agents did, as others report it (#1678): `api` alone takes the reports and
+  // reads them, and its purge job deletes the old ones. Nothing changes one. They
+  // are claims, so no role that sends events out reads them.
+  agent_actions: { api: SID },
   // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
   // the consent step of a tree that roots in the agent; the account API, on
   // `api`, stores and deletes its owner's.
@@ -845,7 +849,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_approval_deny"(uuid, uuid, integer, bigint)': ['web'],
   '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)':
     ['web'],
-  // The approval page of a person's own account operation (migration 0160,
+  // The approval page of a person's own account operation (migration 0161,
   // #1665): the approval without its nonce, the person's approval with a
   // passkey the account holds, and their decline. Each finds the person's own
   // alone. That the passkey signed for this approval is the web process's word.

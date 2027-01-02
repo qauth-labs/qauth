@@ -402,10 +402,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neither does an admin or an agent. The body of the call is neither stored nor logged. The
   account console files the approval, waits for it and goes on by itself. New events:
   `user.approval_filed`, `user.approval_approved`, `user.approval_declined`,
-  `user.approval_withdrawn` and `user.approval_used`. Migration 0160 adds the table
+  `user.approval_withdrawn` and `user.approval_used`. Migration 0161 adds the table
   `account_approvals` and three functions, and the new job `account-approval-sweep` needs
   a grant of the `api` role, with the switch off too
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#passkey-approvals-of-account-operations)).
+- **A table for what agents did, and who may report it** ([#1678], ADR-014 §7, §9).
+  `agent_actions` will hold each event that a resource server or a node of an Authority
+  Tree reports, once: with its tree, its agent and its person from QAuth's own ledger, and
+  the rest as the sender says it. **Nothing writes the table yet**: the endpoint comes with
+  [#1708]. A client of the seed manifest takes `event_audiences`, the resources it may
+  report about, each as a token's `aud` names it. An entry that is no absolute URI is
+  refused, and so is the member on a public client. An app that registers itself, a metadata
+  document, the developer API and an import through the admin API cannot set it.
+  `AGENT_EVENT_WINDOW`, 300 seconds by default and from 60 to 3600, will be how old such an
+  event may be. The hourly `agent-ledger-purge` deletes the actions of a tree with the tree,
+  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0160 adds the
+  table and the column, and where you apply the roles' grants by hand, the `api` role needs
+  a new one, or that job fails
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-agents-did-as-others-report-it)).
 - **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
   §5). An agent writes the request the person reads, so the person's approval alone
   is no bound. A realm file's client takes `registered_rights`: for each credential
@@ -508,6 +522,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yet.
   [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
   is the guide.
+- **An example credential adapter to start from** ([#1668], ADR-014 §9).
+  `libs/sdk/plugin-sdk/examples/minimal-credential-adapter` is a whole adapter for a
+  code host that does not exist, built on the published entry points alone, with a
+  mock of that host. The mock also runs as a program, with an API over https, `git`
+  and a control path that makes it fail. Neither is in the npm package or in an
+  image of the server.
 
 ### Changed
 
@@ -11766,6 +11786,7 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1657]: https://github.com/qauth-labs/qauth/issues/1657
+[#1668]: https://github.com/qauth-labs/qauth/issues/1668
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
@@ -11776,6 +11797,7 @@ It adds migrations 0068 and 0069.
 [#1664]: https://github.com/qauth-labs/qauth/issues/1664
 [#1665]: https://github.com/qauth-labs/qauth/issues/1665
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
+[#1678]: https://github.com/qauth-labs/qauth/issues/1678
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1687]: https://github.com/qauth-labs/qauth/issues/1687
@@ -11792,6 +11814,7 @@ It adds migrations 0068 and 0069.
 [#1711]: https://github.com/qauth-labs/qauth/issues/1711
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
+[#1708]: https://github.com/qauth-labs/qauth/issues/1708
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1736]: https://github.com/qauth-labs/qauth/issues/1736
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727

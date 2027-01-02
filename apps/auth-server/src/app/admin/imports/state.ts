@@ -124,6 +124,10 @@ export function realmFileClientOf(
       Object.keys(row.registeredRights).length > 0
         ? row.registeredRights
         : null,
+    event_audiences:
+      row.eventAudiences !== null && row.eventAudiences.length > 0
+        ? row.eventAudiences
+        : null,
     jwks: row.jwks === null ? null : publicKeySet(row.jwks),
     jwks_uri: row.jwksUri,
     verified_domain: row.verifiedDomain,

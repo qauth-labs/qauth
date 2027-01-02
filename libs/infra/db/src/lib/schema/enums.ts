@@ -186,6 +186,24 @@ export const agentTokenKindEnum = pgEnum('agent_token_kind', AGENT_TOKEN_KINDS);
 export type AgentTokenKind = (typeof AGENT_TOKEN_KINDS)[number];
 
 /**
+ * Who reported an action of an agent (ADR-014 §7), persisted on
+ * `agent_actions.source`:
+ *
+ * - `resource`: a resource server, with a key that its client registered;
+ * - `broker`: the node that acted, with its own DPoP key: what it says of itself;
+ * - `agent`: a program that the agent's owner registered. Nothing writes it before
+ *   #1804.
+ */
+const AGENT_ACTION_SOURCES = ['resource', 'broker', 'agent'] as const;
+
+export const agentActionSourceEnum = pgEnum(
+  'agent_action_source',
+  AGENT_ACTION_SOURCES
+);
+
+export type AgentActionSource = (typeof AGENT_ACTION_SOURCES)[number];
+
+/**
  * Who may open an agent's profile (ADR-014 §13), persisted on
  * `agents.profile_visibility`: everyone, or nobody but its owner.
  */

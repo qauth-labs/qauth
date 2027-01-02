@@ -327,7 +327,7 @@ states:
   readingApproval:
     title: Read the person's approval
     description: >-
-      Through a function of migration 0160, which takes the person: the web role holds no grant on the table, and finds
+      Through a function of migration 0161, which takes the person: the web role holds no grant on the table, and finds
       another person's approval as little as one that does not exist.
     source: apps/auth-server/src/app/account-approvals/answer.ts:119
     invoke: { external: approvalStore }

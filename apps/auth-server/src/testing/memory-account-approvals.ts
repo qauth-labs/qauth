@@ -9,7 +9,7 @@ type AccountApprovalsRepository =
 /**
  * The repository of the approvals of account operations, in memory, for the
  * tests (#1665): each move names the state it moves from, as the statements of
- * `account-approvals.repository.ts` and the functions of migration 0160 do. What
+ * `account-approvals.repository.ts` and the functions of migration 0161 do. What
  * only the database can prove, such as two calls that use one approval at once,
  * is in `account-approvals.integration.test.ts`.
  */

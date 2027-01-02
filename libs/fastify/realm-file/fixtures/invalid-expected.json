@@ -79,6 +79,12 @@
       "jsonSchema": "accepts",
       "why": "A natural key listed twice: JSON Schema compares whole items, never one member of them."
     },
+    "event-audiences-not-a-uri.json": {
+      "path": ["clients", 0, "event_audiences", 0],
+      "message": "is not an absolute URI",
+      "jsonSchema": "accepts",
+      "why": "What a resource indicator is (RFC 8707 §2), which the parser checks as it checks a registered resource's."
+    },
     "registered-rights-bad-adapter.json": {
       "path": ["clients", 0, "registered_rights", "GitHub"],
       "message": "a credential adapter is named with"

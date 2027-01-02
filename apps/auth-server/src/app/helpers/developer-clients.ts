@@ -499,6 +499,8 @@ export async function createDeveloperClient(
     // may start, and the most it may ever hold.
     spawnAllowlist: [],
     registeredRights: {},
+    // ADR-014 §7 (#1678): and the resources a client may report about.
+    eventAudiences: null,
     // RFC 9449 §5.2 (#480): DPoP-bound access tokens are operator state
     // too, pinned here and excluded from `UpdateOAuthClient`.
     dpopBoundAccessTokens: false,

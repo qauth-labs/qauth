@@ -637,6 +637,17 @@ describe('toCimdClientInsert — no right of an agent type (ADR-014 §5, #1701)'
   });
 });
 
+describe('toCimdClientInsert — no resource to report about (ADR-014 §7, #1678)', () => {
+  it('pins eventAudiences to null, whatever the document says', () => {
+    const audiences = ['https://notes.example.com/api'];
+    const doc = cimdDocumentSchema.parse(
+      validDoc({ event_audiences: audiences, eventAudiences: audiences })
+    );
+    const insert = toCimdClientInsert('realm-1', CLIENT_ID, doc, 'sentinel');
+    expect(insert.eventAudiences).toBeNull();
+  });
+});
+
 describe('toCimdClientInsert — never DPoP-bound by its document (RFC 9449 §5.2, #480)', () => {
   it('pins dpopBoundAccessTokens to false, whatever the document says', () => {
     // RFC 9449 §5.2 defines `dpop_bound_access_tokens` as client metadata, but

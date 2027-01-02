@@ -9,6 +9,7 @@ export * from './admin-audit-log.repository';
 export * from './admin-enrolments.repository';
 export * from './admin-grants.repository';
 export * from './admin-roles.repository';
+export * from './agent-actions.repository';
 export * from './agent-avatars.repository';
 export * from './agent-bindings.repository';
 export * from './agent-token-ledger.repository';

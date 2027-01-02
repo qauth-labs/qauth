@@ -433,6 +433,25 @@ describe('the agent types a client of the file may start (#1687)', () => {
       );
   });
 
+  it('refuses it for the resources a public client would report about, written or not (#1678)', async () => {
+    const event_audiences = ['https://notes.example.com/api'];
+    const listed = (client_id: string, fields = {}) =>
+      entry({ client_id, event_audiences, ...fields });
+    const PUBLIC = { token_endpoint_auth_method: 'none' };
+    const clients = [
+      listed('notes-api'),
+      listed('kept', PUBLIC),
+      listed('new', PUBLIC),
+    ];
+    for (const mode of ['create', 'sync'] as const)
+      expect(await planned(clients, mode, stateOf([KEPT]))).toEqual(
+        [1, 2].map((index) => [
+          `/clients/${index}/event_audiences`,
+          'lets a public client report what an agent did',
+        ])
+      );
+  });
+
   it.each<[string, 'create' | 'sync', RealmFileClient, ImportState]>([
     [
       'the Authority Tree refuses',

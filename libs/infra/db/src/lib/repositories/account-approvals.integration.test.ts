@@ -3,7 +3,7 @@
  * operations (#1665, ADR-019 Decision 7): each move happens only from the state it
  * names, only before the expiry, for the person alone, at most once under
  * concurrent writers, and not at all when its transaction rolls back. The page's
- * moves run through the functions of migration 0160, here as the owner;
+ * moves run through the functions of migration 0161, here as the owner;
  * `database-users.integration.test.ts` runs them as the web role. The table's
  * CHECKs are exercised with raw SQL.
  *

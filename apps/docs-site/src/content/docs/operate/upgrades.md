@@ -4970,7 +4970,7 @@ QAuth's own
 for one yet. With the switch off, its default, neither the operations nor the page exist:
 their paths answer `404`, as any other that no route serves.
 
-Migration 0160 adds the empty table `account_approvals` and three functions for the page. It
+Migration 0161 adds the empty table `account_approvals` and three functions for the page. It
 rewrites no row. Its foreign keys make writes to `realms` and `users` wait until the migration
 runner commits; reads go on. The previous release keeps running on the new schema.
 
@@ -5002,6 +5002,31 @@ role gets nothing.
 
 Five new events, `user.approval_filed`, `user.approval_approved`, `user.approval_declined`,
 `user.approval_withdrawn` and `user.approval_used`, say what became of an approval.
+
+### What agents did, as others report it
+
+Migration 0160 adds the empty table `agent_actions`, for what resource servers and agents
+report of an agent's actions, and the nullable column `event_audiences` to `oauth_clients`,
+for the resources a client may report about
+([#1678](https://github.com/qauth-labs/qauth/issues/1678),
+[who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
+yet, nothing decides by the column, which only a realm file's export and import read, and
+nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
+the new schema.
+
+The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with
+`AUTHORITY_TREE_ENABLED` off as well, so the role needs its grant in every deployment. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or
+with this statement:
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE "agent_actions" TO <api_role>;
+```
+
+Nothing checks the grant at boot. Without it `agent-ledger-purge` fails with
+`permission denied` every hour and deletes nothing of the ledger either.
 
 ### The `admin` role needs two new grants for admin credentials
 
